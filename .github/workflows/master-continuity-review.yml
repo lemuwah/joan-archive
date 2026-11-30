@@ -1,0 +1,21 @@
+name: Joan Archive - Master Continuity Review
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  continuity-review:
+    name: Read-only continuity review
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Confirm review environment
+        run: |
+          echo "Continuity review workflow started."
+          echo "No repository changes will be made."
