@@ -146,5 +146,29 @@ The only specific maiden-name claim for Joan is dead. Her maiden name is unknown
 
 ---
 
+## Correction #4: Living-Person Data File Removed (Privacy Protection)
+
+**Date identified:** 2026-11-30  
+**Type:** Privacy protection — not an evidentiary correction  
+**Severity:** Not applicable — concerns personal data, not the documentary record
+
+### What was wrong
+
+A data file containing information about living individuals was present in the public repository tree, publicly accessible since 2026-07-29. Its contents concerned personal data, not historical evidence, and continued public availability was not appropriate.
+
+### How we caught it
+
+During a rights, consent, and sensitivity audit of the archive, the file was identified as living-person data exposed on the public branch. The audit did not read or reproduce its contents.
+
+### What changed
+
+The file was removed from the current public tree. No historical claim is retracted and no research analysis is affected — this is a privacy-protection action, not an evidentiary correction. Under the archive's no-rewrite policy, Git history is preserved and unchanged; the removal stops current public access only.
+
+### What's still open
+
+Historical commits, any forks, and cached copies retain the material. Full remediation (history rewrite, cached-view purging, fork cleanup) is tracked separately and was not performed here. The removal concerns personal data alone and does not change any conclusion about Joane Greene or the documentary record.
+
+---
+
 *This log is maintained under the 7 Laws of the Joan Archive.*  
 *If you find an error in this archive, please report it via [GitHub Issues](https://github.com/lemuwah/joan-archive/issues).*
