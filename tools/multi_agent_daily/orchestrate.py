@@ -235,16 +235,43 @@ def allocate_fair_leads(
     return selected, deferred
 
 def model_leads(profile: dict, leads: list[dict]) -> list[dict]:
+    """Select result-metadata vocabulary matches, not source-relevance claims."""
     terms = [term.lower() for term in profile["search_terms"]]
     matching = []
     for lead in leads:
-        haystack = " ".join([
-            lead.get("person_name", ""), lead.get("lens", ""), lead.get("query", ""),
-            json.dumps(lead.get("result", {}), ensure_ascii=True),
-        ]).lower()
-        if any(term in haystack for term in terms):
+        result_text = json.dumps(
+            lead.get("result", {}),
+            ensure_ascii=True,
+        ).lower()
+        if any(term in result_text for term in terms):
             matching.append(lead)
     return matching
+
+
+def lead_provenance_lines(lead: dict) -> list[str]:
+    """Render discovery provenance separately from unassessed result relevance."""
+    result = lead.get("result") or {}
+    relationship = lead.get("relationship_context") or "not recorded"
+    result_title = (
+        result.get("title")
+        or result.get("record_id")
+        or "untitled"
+    )
+
+    return [
+        f"  - Originating profile: {lead.get('person_name') or 'not recorded'}",
+        f"  - Originating lens: {lead.get('lens') or 'not recorded'}",
+        f"  - Discovery subject: {lead.get('discovery_atom') or 'not recorded'}",
+        f"  - Discovery field: {lead.get('discovery_field') or 'not recorded'}",
+        f"  - Discovery status: {lead.get('discovery_status') or 'not recorded'}",
+        f"  - Relationship context: {relationship}",
+        f"  - Original query: {lead.get('query') or 'not recorded'}",
+        "  - Result relevance: NOT ASSESSED",
+        f"  - Returned result: {result_title}",
+        f"  - URL: {result.get('url') or 'no URL returned'}",
+        "  - Discovery provenance does not establish that the result concerns "
+        "the originating person or discovery subject.",
+    ]
 
 
 def write_model_report(model_id: str, profile: dict, date: str, leads: list[dict], output_dir: Path, role_output: Path) -> Path:
@@ -271,18 +298,22 @@ def write_model_report(model_id: str, profile: dict, date: str, leads: list[dict
         "## 4. Continuing conflict/context layer",
         "Record parties, witnesses, jurisdiction, legal setting, Indigenous and non-English context, competing Johns, and every unresolved contradiction. Preserve the strongest alternative explanation.",
         "",
-        f"## Leads matching this model's search vocabulary ({len(leads)})",
+        f"## Returned-result vocabulary matches ({len(leads)})",
+        "",
+        "These are vocabulary matches in returned-result metadata only. "
+        "They are not verified source relevance, identity links, or evidence "
+        "for this model. Every result remains unassessed until inspected.",
+        "",
     ]
     if leads:
         for lead in leads[:100]:
-            result = lead["result"]
-            lines.append(
-                f"- **{lead['person_name']}** / `{lead['lens']}` — "
-                f"{result.get('title') or result.get('record_id') or 'untitled'}; "
-                f"{result.get('url') or 'no URL'}. Original-document review required."
-            )
+            lines.append(f"- **{lead.get('person_name') or 'Originating profile not recorded'}**")
+            lines.extend(lead_provenance_lines(lead))
     else:
-        lines.append("- No matching catalog lead in this run. Keep the model open or eliminated only according to its documented status and continue the scoped search.")
+        lines.append(
+            "- No returned-result metadata matched this model's search "
+            "vocabulary in this run. This is not evidence against the model."
+        )
     content = "\n".join(lines) + "\n"
     path.write_text(content)
     model_path = role_output / "agents" / "models" / f"model_{model_id.lower()}_daily_logic.md"
@@ -353,13 +384,10 @@ def write_logic(
         lines.append("- No catalog leads in this run. Preserve the negative result and expand repository coverage before changing the hypothesis.")
     else:
         for lead in leads[:100]:
-            result = lead["result"]
             lines.append(
-                f"- **{lead['person_name']}** / `{lead['lens']}` — "
-                f"{result.get('title') or result.get('record_id') or 'untitled'}; "
-                f"{result.get('url') or 'no URL returned'}. "
-                "Requires original-document review."
+                f"- **{lead.get('person_name') or 'Originating profile not recorded'}**"
             )
+            lines.extend(lead_provenance_lines(lead))
     content = "\n".join(lines) + "\n"
     path.write_text(content)
     # Keep role READMEs stable; this is the reviewed, replaceable logic snapshot
@@ -591,7 +619,7 @@ def run(
         "unique_catalog_leads": len(leads),
         "statuses": dict(Counter(record.get("status") for record in records)),
         "roles": [path.stem for path in generated],
-        "model_leads": model_counts,
+        "model_result_vocabulary_matches": model_counts,
         "search_targets_generated": len(search_targets),
         "leads_deferred": len(deferred_leads),
         "deferred_leads_artifact": str(deferred_path.relative_to(output_dir)),
