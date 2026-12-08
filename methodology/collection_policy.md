@@ -14,7 +14,7 @@
 - **Capture ≠ claim.** A capture is a *lead*, not evidence about Joan or our John. Every capture enters as a dated lead card tagged with its provenance level (📔 📚 🌐 ⚠️) and `PENDING_HUMAN_REVIEW`.
 - **No pre-filtering by plausibility.** A Greene in Barbados shipping records in 1661 or a Greene in a New Amsterdam court minute in 1649 gets captured and filed, not judged at the door. Relevance is decided *after* filing, in hostile review, with the reason recorded either way.
 - **Discard only with a reason.** A lead may be closed only by a scoped negative or a documented elimination — never by vibe. Closed leads stay in the record so the next agent does not re-chase them.
-- **Date rationale:** 1600 opens the net before any plausible birth year of Joan's parents' generation; 1750 closes it after the death of the last person who could have known her. Adjust only by owner decision.
+- **Date rationale:** 1580 opens the net before any plausible birth year of Joan's generation; 1750 closes it after the death of the last person who could have known her. Adjust only by owner decision.
 
 ## §2 Geography-first filing — with the scribe's own spellings
 
