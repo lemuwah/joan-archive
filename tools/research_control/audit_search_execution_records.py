@@ -8,6 +8,11 @@ from pathlib import Path
 
 import record_found_artifacts
 import record_search_arrivals
+from search_execution_publication_common import (
+    evidence_path_matches,
+    matching_execution_events,
+    valid_event_id,
+)
 
 
 def read_jsonl(
@@ -88,6 +93,13 @@ def audit_execution_publications(
 
     try:
         result = json.loads(result_path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError as exc:
+        findings.append({
+            "code": "INVALID_RESULT_ENCODING",
+            "error": str(exc),
+            "message": "The result artifact is not valid UTF-8 text.",
+        })
+        return base
     except (OSError, json.JSONDecodeError) as exc:
         findings.append({
             "code": "MALFORMED_RESULT_JSON",
@@ -124,12 +136,13 @@ def audit_execution_publications(
         })
         return base
 
-    matching_events = [
-        event for event in events
-        if event.get("action") == "SEARCH_TARGET_EXECUTED"
-        and event.get("target") == target_id
-        and isinstance(event.get("search_scope"), dict)
-        and event["search_scope"].get("run_id") == run_id
+    matching_events = matching_execution_events(
+        events, target_id=target_id, run_id=run_id
+    )
+
+    invalid_event_ids = [
+        event for event in matching_events
+        if not valid_event_id(event.get("event_id"))
     ]
 
     if not matching_events:
@@ -142,6 +155,19 @@ def audit_execution_publications(
         return base
 
     if len(matching_events) > 1:
+        if invalid_event_ids:
+            findings.append({
+                "code": "INVALID_EXECUTION_EVENT_ID",
+                "target_id": target_id,
+                "run_id": run_id,
+                "event_ids": [
+                    event.get("event_id") for event in invalid_event_ids
+                ],
+                "message": (
+                    "One or more matching execution events have a missing, "
+                    "empty, or non-string event_id."
+                ),
+            })
         findings.append({
             "code": "MULTIPLE_EXECUTION_EVENTS",
             "target_id": target_id,
@@ -159,6 +185,30 @@ def audit_execution_publications(
         })
         return base
 
+    if invalid_event_ids:
+        findings.append({
+            "code": "INVALID_EXECUTION_EVENT_ID",
+            "target_id": target_id,
+            "run_id": run_id,
+            "event_ids": [
+                event.get("event_id") for event in invalid_event_ids
+            ],
+            "message": (
+                "A matching execution event has a missing, empty, "
+                "or non-string event_id."
+            ),
+        })
+        findings.append({
+            "code": "DOWNSTREAM_AUDIT_SKIPPED_INVALID_EVENT_ID",
+            "target_id": target_id,
+            "run_id": run_id,
+            "message": (
+                "Downstream attribution was skipped because the matching "
+                "execution event identity is invalid."
+            ),
+        })
+        return base
+
     event = matching_events[0]
     event_id = event.get("event_id")
 
@@ -169,6 +219,25 @@ def audit_execution_publications(
             "execution_event_id": event_id,
             "message": "The result event_id does not match its execution event.",
         })
+
+    if not evidence_path_matches(event.get("evidence"), result_path):
+        findings.append({
+            "code": "EVENT_EVIDENCE_PATH_MISMATCH",
+            "event_evidence": event.get("evidence"),
+            "result_path": str(result_path.resolve()),
+            "message": (
+                "The execution event evidence path does not match "
+                "the result artifact path."
+            ),
+        })
+        findings.append({
+            "code": "DOWNSTREAM_AUDIT_SKIPPED_EVIDENCE_PATH_MISMATCH",
+            "message": (
+                "Downstream attribution was skipped because the execution "
+                "event does not identify this result artifact."
+            ),
+        })
+        return base
 
     expected_sources = event["search_scope"].get("sources", [])
     if not isinstance(expected_sources, list):

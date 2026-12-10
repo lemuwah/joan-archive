@@ -676,3 +676,74 @@ def test_ledger_read_error_stops_downstream_attribution(
     assert error_code in codes, report
     assert "DOWNSTREAM_AUDIT_SKIPPED_UNREADABLE_LEDGER" in codes, report
     assert not (codes & forbidden_codes), report
+
+
+def test_invalid_matching_execution_event_id_skips_downstream_audit(tmp_path):
+    publication = synthetic_publication(tmp_path)
+    event = dict(publication["event"])
+    event["event_id"] = ""
+    write_jsonl(publication["event_path"], [event])
+
+    report = audit(publication)
+
+    codes = {finding["code"] for finding in report["findings"]}
+    assert "INVALID_EXECUTION_EVENT_ID" in codes
+    assert "DOWNSTREAM_AUDIT_SKIPPED_INVALID_EVENT_ID" in codes
+    assert "MISSING_SOURCE_ARRIVAL" not in codes
+
+
+def test_execution_event_evidence_path_must_match_result_artifact(tmp_path):
+    publication = synthetic_publication(tmp_path)
+    event = dict(publication["event"])
+    event["evidence"] = str(tmp_path / "different-result.json")
+    write_jsonl(publication["event_path"], [event])
+
+    report = audit(publication)
+
+    path_findings = [
+        finding for finding in report["findings"]
+        if finding["code"] == "EVENT_EVIDENCE_PATH_MISMATCH"
+    ]
+    assert len(path_findings) == 1
+
+    codes = {finding["code"] for finding in report["findings"]}
+
+    assert (
+        "DOWNSTREAM_AUDIT_SKIPPED_EVIDENCE_PATH_MISMATCH"
+        in codes
+    ), report
+
+    downstream_codes = {
+        "MISSING_SOURCE_ARRIVAL",
+        "DUPLICATE_SOURCE_ARRIVAL",
+        "ARRIVAL_EVENT_MISMATCH",
+        "ARRIVAL_ID_MISMATCH",
+        "ARRIVAL_RESULT_PATH_MISMATCH",
+        "SOURCE_OUTCOME_MISMATCH",
+        "MISSING_FOUND_ARTIFACT",
+        "DUPLICATE_FOUND_ARTIFACT",
+        "ARTIFACT_FOR_ERROR_SOURCE",
+        "FOUND_ARTIFACT_LINKAGE_MISMATCH",
+    }
+
+    assert not (codes & downstream_codes), report
+
+
+def test_invalid_id_matching_event_does_not_hide_broad_ambiguity(tmp_path):
+    publication = synthetic_publication(tmp_path)
+    valid_event = dict(publication["event"])
+    invalid_event = dict(publication["event"])
+    invalid_event["event_id"] = ""
+
+    write_jsonl(
+        publication["event_path"],
+        [valid_event, invalid_event],
+    )
+
+    report = audit(publication)
+    codes = {finding["code"] for finding in report["findings"]}
+
+    assert "INVALID_EXECUTION_EVENT_ID" in codes
+    assert "MULTIPLE_EXECUTION_EVENTS" in codes
+    assert "DOWNSTREAM_AUDIT_SKIPPED_AMBIGUOUS_EVENT" in codes
+    assert "MISSING_SOURCE_ARRIVAL" not in codes

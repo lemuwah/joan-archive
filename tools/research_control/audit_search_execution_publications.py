@@ -6,6 +6,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from search_execution_publication_common import (
+    evidence_path_matches,
+    matching_execution_events,
+    valid_event_id,
+)
+
 
 def audit_result_event(*, result_path: Path, event_file: Path) -> dict:
     result_path = Path(result_path)
@@ -156,10 +162,7 @@ def audit_result_event(*, result_path: Path, event_file: Path) -> dict:
         event_id = event.get("event_id")
         if (
             event.get("action") == "SEARCH_TARGET_EXECUTED"
-            and (
-                not isinstance(event_id, str)
-                or not event_id.strip()
-            )
+            and not valid_event_id(event_id)
         ):
             event_parse_findings.append({
                 "code": "INVALID_EVENT_ID",
@@ -167,24 +170,19 @@ def audit_result_event(*, result_path: Path, event_file: Path) -> dict:
                 "value_type": type(event_id).__name__,
                 "message": (
                     "A search execution event has a missing, empty, "
-                    "or non-string event_id; the event was excluded "
-                    "from matching."
+                    "or non-string event_id; it remains visible for "
+                    "matching but cannot support downstream attribution."
                 ),
             })
-            continue
 
         events.append((line_number, event))
 
     target_id = result.get("target_id")
     run_id = result.get("run_id")
 
-    matching_events = [
-        (line_number, event)
-        for line_number, event in events
-        if event.get("action") == "SEARCH_TARGET_EXECUTED"
-        and event.get("target") == target_id
-        and (event.get("search_scope") or {}).get("run_id") == run_id
-    ]
+    matching_events = matching_execution_events(
+        events, target_id=target_id, run_id=run_id
+    )
 
     findings = list(event_parse_findings)
 
@@ -225,6 +223,27 @@ def audit_result_event(*, result_path: Path, event_file: Path) -> dict:
                 "message": (
                     "Further publication attribution was skipped because "
                     "multiple execution events match this target and run."
+                ),
+            })
+            return {
+                "result_path": str(result_path),
+                "target_id": target_id,
+                "run_id": run_id,
+                "findings": findings,
+            }
+
+        invalid_matching_events = [
+            event for _, event in matching_events
+            if not valid_event_id(event.get("event_id"))
+        ]
+        if invalid_matching_events:
+            findings.append({
+                "code": "DOWNSTREAM_AUDIT_SKIPPED_INVALID_EVENT_ID",
+                "target_id": target_id,
+                "run_id": run_id,
+                "message": (
+                    "Further publication attribution was skipped because "
+                    "the matching execution event has an invalid event_id."
                 ),
             })
             return {
@@ -279,18 +298,13 @@ def audit_result_event(*, result_path: Path, event_file: Path) -> dict:
             })
 
         expected_evidence_path = str(result_path.resolve())
+        evidence_path_mismatch = False
+
         for line_number, event in matching_events:
             event_evidence_path = event.get("evidence")
-            try:
-                normalized_event_evidence_path = (
-                    str(Path(event_evidence_path).resolve())
-                    if event_evidence_path
-                    else None
-                )
-            except (OSError, RuntimeError, TypeError, ValueError):
-                normalized_event_evidence_path = None
 
-            if normalized_event_evidence_path != expected_evidence_path:
+            if not evidence_path_matches(event_evidence_path, result_path):
+                evidence_path_mismatch = True
                 findings.append({
                     "code": "EVENT_EVIDENCE_PATH_MISMATCH",
                     "target_id": target_id,
@@ -303,6 +317,23 @@ def audit_result_event(*, result_path: Path, event_file: Path) -> dict:
                         "match the result artifact path."
                     ),
                 })
+
+        if evidence_path_mismatch:
+            findings.append({
+                "code": "DOWNSTREAM_AUDIT_SKIPPED_EVIDENCE_PATH_MISMATCH",
+                "target_id": target_id,
+                "run_id": run_id,
+                "message": (
+                    "Further publication attribution was skipped because "
+                    "the execution event does not identify this result artifact."
+                ),
+            })
+            return {
+                "result_path": str(result_path),
+                "target_id": target_id,
+                "run_id": run_id,
+                "findings": findings,
+            }
 
     return {
         "result_path": str(result_path),

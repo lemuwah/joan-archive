@@ -894,3 +894,76 @@ def test_missing_event_ledger_preserves_missing_event_finding(tmp_path):
         for finding in report["findings"]
     ), report
     assert not event_path.exists()
+
+
+
+def test_invalid_id_matching_event_does_not_hide_ambiguity(tmp_path):
+    result_path = tmp_path / "result.json"
+    event_path = tmp_path / "events.jsonl"
+
+    result = {
+        "target_id": "ST-MIXED-EVENT-ID-TEST",
+        "run_id": "mixed-event-id-run",
+        "event_id": "EVT-MIXED-VALID",
+    }
+    valid_event = {
+        "event_id": "EVT-MIXED-VALID",
+        "action": "SEARCH_TARGET_EXECUTED",
+        "target": "ST-MIXED-EVENT-ID-TEST",
+        "search_scope": {"run_id": "mixed-event-id-run"},
+        "evidence": str(result_path),
+    }
+    invalid_event = {
+        "event_id": "",
+        "action": "SEARCH_TARGET_EXECUTED",
+        "target": "ST-MIXED-EVENT-ID-TEST",
+        "search_scope": {"run_id": "mixed-event-id-run"},
+        "evidence": str(result_path),
+    }
+
+    result_path.write_text(json.dumps(result) + "\n", encoding="utf-8")
+    event_path.write_text(
+        json.dumps(valid_event) + "\n"
+        + json.dumps(invalid_event) + "\n",
+        encoding="utf-8",
+    )
+
+    report = auditor.audit_result_event(
+        result_path=result_path,
+        event_file=event_path,
+    )
+    codes = {finding["code"] for finding in report["findings"]}
+
+    assert "INVALID_EVENT_ID" in codes
+    assert "MULTIPLE_MATCHING_EXECUTION_EVENTS" in codes
+    assert "DOWNSTREAM_AUDIT_SKIPPED_AMBIGUOUS_EVENT" in codes
+
+
+def test_evidence_path_mismatch_explicitly_skips_attribution(tmp_path):
+    result_path = tmp_path / "result.json"
+    event_path = tmp_path / "events.jsonl"
+
+    result = {
+        "target_id": "ST-EVIDENCE-PATH-MISMATCH",
+        "run_id": "evidence-path-mismatch-run",
+        "event_id": "EVT-EVIDENCE-PATH-MISMATCH",
+    }
+    event = {
+        "event_id": "EVT-EVIDENCE-PATH-MISMATCH",
+        "action": "SEARCH_TARGET_EXECUTED",
+        "target": "ST-EVIDENCE-PATH-MISMATCH",
+        "search_scope": {"run_id": "evidence-path-mismatch-run"},
+        "evidence": str(tmp_path / "different-result.json"),
+    }
+
+    result_path.write_text(json.dumps(result) + "\n", encoding="utf-8")
+    event_path.write_text(json.dumps(event) + "\n", encoding="utf-8")
+
+    report = auditor.audit_result_event(
+        result_path=result_path,
+        event_file=event_path,
+    )
+    codes = {finding["code"] for finding in report["findings"]}
+
+    assert "EVENT_EVIDENCE_PATH_MISMATCH" in codes
+    assert "DOWNSTREAM_AUDIT_SKIPPED_EVIDENCE_PATH_MISMATCH" in codes
