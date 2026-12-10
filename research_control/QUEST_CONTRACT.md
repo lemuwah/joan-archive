@@ -316,20 +316,62 @@ The purpose of the Quest is therefore not to force the historical record into a 
 
 Its purpose is to preserve enough search breadth, identity discipline, provenance, and disproof capability for the documentary record to determine what can ultimately be established.
 
-16. Scope of This Contract
+## 16. Scope of This Contract and Implementation Status
 
-This contract defines the semantic meaning and boundaries of the Quest.
+This contract defines the semantic meaning, purpose, and boundaries of the Joane Greene Life and Ancestral Context Quest. It does not, by itself, guarantee that every planned operational capability has been implemented or connected to an active workflow.
 
-It does not yet define:
+Implementation status must be reported accurately and may change as the system develops. The following inventory records the state established by the repository review as of 9 December 2026.
 
-the machine-readable Quest schema;
-the Quest ledger;
-the Quest identifier format;
-Quest creation tooling;
-Quest-to-target implementation;
-Quest-specific scheduling;
-deferred-lead re-entry;
-orchestrator changes;
-public-page projection.
+### 16.1 Implemented in the repository
 
-Those are implementation questions to be audited and designed separately.
+- **Quest identity:** The Quest has a canonical identifier: `QUEST-JOANE-GREENE-LIFE-001`.
+- **Machine-readable event structure:** A Quest event schema exists.
+- **Quest event ledger:** The Quest has an append-only event ledger containing its opening event and steward mission-history event.
+- **Event and membership tooling:** `tools/research_control/quest_events.py` validates Quest history and supports enrollment, lineage, membership lookup, and dry-run validation.
+- **Direct enrollment:** The orchestration code supports explicit Quest enrollment when a caller supplies `--quest-id`.
+- **Inherited enrollment and lineage:** Search-result routing propagates Quest membership only from an explicitly enrolled source target. It records inherited enrollment and additional discovery paths with their provenance.
+- **Integrity auditing:** A read-only Quest integrity auditor checks Quest history, target membership, lineage, and referenced provenance. Regression tests cover enrollment, inheritance, lineage, and integrity failures.
+- **Failure visibility:** Quest propagation errors are surfaced for review rather than silently treated as successful enrollment.
+
+### 16.2 Implemented but not connected to the inspected active workflow
+
+- **Daily research workflow:** The existing daily research sweep workflow is manually triggered with `workflow_dispatch`. Its orchestration step does not supply `--quest-id`. Therefore, this workflow does not currently enroll its generated targets in this Quest.
+- **Optional Quest-aware orchestration:** The orchestrator supports explicit Quest-scoped target generation, but that capability is not enabled by the inspected daily workflow.
+- **Deferred leads:** The orchestrator preserves deferred leads. Quest-aware re-entry and enrollment of those leads have not yet been established by this review.
+
+### 16.3 Not implemented or not found in the reviewed repository
+
+- **Quest-specific scheduling:** No Quest-specific scheduled trigger or recurring Quest execution was found in the reviewed workflows and tools.
+- **Dedicated Quest creation workflow:** Event and ledger tooling exists, but a complete dedicated Quest creation workflow has not been established by this review.
+- **Public Quest projection:** No Quest-specific projection was found in the root-level public-site source files. The inspected Jekyll workflow builds the site for CI; it does not itself establish a Quest publication mechanism.
+- **Quest-specific public reporting:** No verified process was found that publishes Quest progress, findings, or status to the public site.
+
+### 16.4 Current live state
+
+The live integrity audit of `QUEST-JOANE-GREENE-LIFE-001` returned `VALID`, with:
+
+- 2 Quest events;
+- 0 enrolled targets;
+- 478 targets in the target registry;
+- 478 targets not enrolled in this Quest;
+- no integrity findings.
+
+This is a statement about explicit Quest membership, not a declaration that the other targets are irrelevant to the research. They must not be treated as Quest members without an explicit enrollment or valid inherited lineage event.
+
+The audit was performed without modifying the Quest ledger, target registry, or Event Spine.
+
+### 16.5 Implementation principle
+
+The existence of a tool, schema, workflow, or test does not establish that the corresponding capability is active in every execution path.
+
+Quest membership must remain explicit and mechanically traceable. Scheduling, target generation, deferred-lead recovery, execution, routing, and public projection must each preserve the distinction between:
+
+1. work that exists in the archive;
+2. work explicitly assigned to this Quest;
+3. work discovered through a valid Quest lineage;
+4. work that has been reviewed as evidence; and
+5. information authorized for public projection.
+
+No implementation convenience may replace explicit Quest membership, provenance, evidence review, or the governing laws of this contract.
+
+This implementation inventory does not establish historical conclusions about Joane Greene or any other person. Those conclusions remain subject to the evidence, relationship, interpretation, and review systems.
