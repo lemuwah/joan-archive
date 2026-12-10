@@ -1,22 +1,29 @@
 # Quest Contract
-## Quest for Joan Greene's origins
+
+## The Joane Greene Life and Ancestral Context Quest
 
 **Status:** ACTIVE DESIGN CONTRACT  
-**Canonical Quest Name:** Quest for Joan Greene's origins
+**Canonical Quest Name:** The Joane Greene Life and Ancestral Context Quest
 
 ---
 
 ## 1. Purpose
 
-The Quest for Joan Greene's origins is the archive's governing research objective for investigating the documentary origins and surrounding context of Joan Greene, wife of John Greene, known in the 1682 record.
+The Joane Greene Life and Ancestral Context Quest is the archive's governing research objective for responsibly investigating what can be learned about Joane (Joan) Greene, known from the 1682 record as the wife of John Greene of Quidnessett, and the historical world of the people, families, places, events, and communities connected to her approximate lifetime.
 
-The Quest seeks to determine, from documentary evidence, what can be established about Joan Greene's origins, relationships, circumstances, and family/network context.
+The Quest seeks to find and understand additional documentary traces of Joane's life: her origins, family, relationships, household, movements, property interests, circumstances, and experiences, insofar as surviving evidence permits.
 
-The Quest does not assume in advance which documentary path will reveal that evidence.
+The Quest also seeks to learn more about the user's ancestors and their historical world. This includes investigating people, families, communities, places, institutions, events, and relationships that may illuminate ancestral lives or reveal new research paths. Proposed ancestral connections must be investigated rather than presumed.
 
-Joan Greene is treated as a findable historical person whose documentary trail has not yet been sufficiently recovered.
+The Quest is not restricted to records that name Joane. Records concerning John Greene, possible relatives, children, associates, neighbors, witnesses, other households, institutions, communities, and historical events may provide valuable paths toward understanding her life or the wider ancestral context.
 
-The present absence or scarcity of records is a condition of the research problem, not an identity conclusion.
+These connections are research pathways, not proof of identity, kinship, household membership, or direct association. Each proposed connection must be tested and its evidentiary limits preserved.
+
+The approximate lifetime of Joane and the relevant generations around her provide a research horizon, not a rigid date boundary. Earlier and later records may be investigated when they help establish identity, chronology, relationships, continuity, historical circumstances, or competing explanations.
+
+The Quest must remain open to discoveries that change its direction. It must not assume in advance which people, places, record families, jurisdictions, or events will prove significant.
+
+The absence or scarcity of records is a condition of the research problem, not an identity conclusion.
 
 ---
 
@@ -24,11 +31,15 @@ The present absence or scarcity of records is a condition of the research proble
 
 The governing objective is:
 
-> Determine, from documentary evidence, what can be established about the origins and surrounding family/network context of Joan Greene, wife of John Greene, known in the 1682 record, while preserving competing possibilities, uncertainty, contradictions, and disconfirming evidence.
+> Responsibly discover and evaluate what surviving documentary evidence can teach us about Joane Greene's life, the people and communities around her, and the user's ancestors and their historical world, by following testable paths through the people, places, events, households, relationships, and institutions of the relevant historical period.
 
-The system must learn from the evidence where to look.
+The system must learn from the evidence where to look, recognize when an indirect discovery opens a worthwhile path, and distinguish established ancestral relationships from possibilities still requiring investigation.
 
 It must not require the answer to be known before the search begins.
+
+It must not turn historical context, name similarity, geographic proximity, association, or a useful research lead into an established relationship or biographical fact.
+
+The Quest succeeds by improving what can responsibly be known, preserving what remains uncertain, and opening the next evidence-based path—not by forcing a predetermined identity or producing a complete biography where the records do not permit one.
 
 ---
 

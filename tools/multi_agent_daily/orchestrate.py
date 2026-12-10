@@ -21,7 +21,8 @@ CONTROL_DIR = ROOT / "tools" / "research_control"
 if str(CONTROL_DIR) not in sys.path:
     sys.path.insert(0, str(CONTROL_DIR))
 
-from event_spine import record_event
+from event_spine import EVENT_FILE, record_event
+from quest_events import append_target_enrollment, default_ledger
 from search_targets import add_target
 
 DEFAULT_SWEEP = ROOT / "research_queue" / "daily_sweep"
@@ -98,12 +99,84 @@ def result_rows(records: list[dict]) -> list[dict]:
     return rows
 
 
+def _recover_executor_artifact_result(lead: dict, reference: dict) -> dict:
+    """Recover one source result from a hash-verified executor artifact."""
+    required = (
+        "artifact_path",
+        "artifact_sha256",
+        "source_name",
+        "result_index",
+        "execution_event_id",
+    )
+    missing = [key for key in required if key not in reference]
+    if missing:
+        raise ValueError(
+            f"Executor artifact source_reference is incomplete: {missing}"
+        )
+
+    artifact_path = Path(reference["artifact_path"])
+    if not artifact_path.is_absolute():
+        artifact_path = ROOT / artifact_path
+
+    if not artifact_path.is_file():
+        raise FileNotFoundError(
+            f"Deferred executor artifact is missing: {artifact_path}"
+        )
+
+    artifact_bytes = artifact_path.read_bytes()
+    actual_hash = hashlib.sha256(artifact_bytes).hexdigest()
+    if actual_hash != reference["artifact_sha256"]:
+        raise ValueError(
+            f"Deferred executor artifact hash mismatch: {artifact_path}"
+        )
+
+    artifact = json.loads(artifact_bytes.decode("utf-8"))
+    if not isinstance(artifact, dict):
+        raise ValueError("Executor artifact must contain a JSON object")
+
+    if artifact.get("event_id") != reference["execution_event_id"]:
+        raise ValueError("Executor artifact event ID mismatch")
+
+    source_name = reference["source_name"]
+    source_results = artifact.get("source_results")
+    if not isinstance(source_results, dict) or source_name not in source_results:
+        raise ValueError("Executor artifact source name cannot be resolved")
+
+    source_record = source_results[source_name]
+    if not isinstance(source_record, dict):
+        raise ValueError("Executor artifact source record is invalid")
+
+    if source_record.get("error") is not None:
+        raise ValueError("Cannot recover a result from a failed source")
+
+    records = source_record.get("results")
+    if not isinstance(records, list):
+        raise ValueError("Executor artifact source results are invalid")
+
+    result_index = reference["result_index"]
+    if type(result_index) is not int or not 0 <= result_index < len(records):
+        raise ValueError("Executor artifact result index is invalid")
+
+    recovered = records[result_index]
+    if not isinstance(recovered, dict):
+        raise ValueError("Recovered executor result is not a structured record")
+
+    compact_result = lead.get("result", {})
+    for key, value in compact_result.items():
+        if recovered.get(key) != value:
+            raise ValueError(
+                f"Recovered result does not match deferred lead field: {key}"
+            )
+
+    return dict(recovered)
+
 def recover_deferred_result(lead: dict) -> dict:
     """Recover and verify the complete original result for a deferred lead."""
     reference = lead.get("source_reference")
     if not isinstance(reference, dict):
         raise ValueError("Deferred lead has no source_reference")
-
+    if reference.get("source_kind") == "EXECUTOR_RESULT_ARTIFACT":
+        return _recover_executor_artifact_result(lead, reference)
     required = (
         "source_path",
         "source_sha256",
@@ -398,12 +471,125 @@ def write_logic(
     return path
 
 
+
+
+def _target_creation_event_id(target: dict, event_file: Path | None) -> str:
+    """Find the unique Event Spine receipt that created this exact target."""
+    path = Path(event_file) if event_file is not None else Path(EVENT_FILE)
+    if not path.is_absolute():
+        path = ROOT / path
+    if not path.is_file():
+        raise FileNotFoundError(f"Event Spine ledger is missing: {path}")
+
+    target_id = target.get("target_id")
+    matching = []
+    for line_number, line in enumerate(
+        path.read_text(encoding="utf-8").splitlines(), 1
+    ):
+        if not line.strip():
+            raise ValueError(f"Blank Event Spine line at {line_number}")
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"Invalid Event Spine JSON at line {line_number}: {exc}"
+            ) from exc
+        if not isinstance(event, dict):
+            raise ValueError(f"Invalid Event Spine event at line {line_number}")
+        if (
+            event.get("action") == "NEW_SEARCH_TARGET"
+            and event.get("target") == target_id
+        ):
+            matching.append(event)
+
+    if len(matching) != 1:
+        raise ValueError(
+            f"Expected one NEW_SEARCH_TARGET receipt for {target_id}; "
+            f"found {len(matching)}"
+        )
+
+    creation = matching[0]
+    if not isinstance(creation.get("event_id"), str) or not creation["event_id"]:
+        raise ValueError(f"Target creation receipt has no event_id: {target_id}")
+    if creation.get("parent_event", "") != target.get("origin_event", ""):
+        raise ValueError(
+            f"Target creation origin does not match target registry: {target_id}"
+        )
+    return creation["event_id"]
+
+
+def _record_direct_quest_enrollment(
+    target: dict,
+    quest_id: str,
+    event_file: Path | None,
+) -> str:
+    """Record explicit Quest membership for a newly generated search target."""
+    creation_event_id = _target_creation_event_id(target, event_file)
+    ledger = default_ledger(quest_id)
+
+    # The existing Quest history must be present and valid. The writer verifies
+    # that this parent is the one and only ROOT_EVENT while holding its lock.
+    from quest_events import load_history
+
+    history = load_history(ledger, quest_id)
+    roots = [
+        event for event in history
+        if event.get("lineage_role") == "ROOT_EVENT"
+    ]
+    if len(roots) != 1:
+        raise ValueError(
+            f"Expected one Quest root event for {quest_id}; found {len(roots)}"
+        )
+
+    fields = {
+        "quest_id": quest_id,
+        "event_type": "TARGET_ENROLLED",
+        "lineage_role": "QUEST_EVENT",
+        "parent_event_id": roots[0]["event_id"],
+        "recorded_on": dt.date.today().isoformat(),
+        "actor": "stewie_public_steward",
+        "description": (
+            "Explicitly enroll a generated search target in the selected Quest."
+        ),
+        "details": {
+            "membership_kind": "DIRECT",
+            "target_id": target["target_id"],
+            "target_creation_event_id": creation_event_id,
+            "reason": (
+                "The target was generated during a research run explicitly "
+                "assigned to this Quest."
+            ),
+            "authorization_basis": (
+                "The caller explicitly supplied this Quest ID. Membership "
+                "records research scope; it does not authorize publication, "
+                "restricted access, contact, spending, or target execution."
+            ),
+        },
+    }
+    return append_target_enrollment(fields, quest_id, ledger)
+
+def _validate_quest_generation_context(quest_id: str) -> None:
+    """Fail before target generation if the requested Quest is not valid."""
+    ledger = default_ledger(quest_id)
+    from quest_events import load_history
+    history = load_history(ledger, quest_id)
+    roots = [
+        event for event in history
+        if event.get("lineage_role") == "ROOT_EVENT"
+    ]
+    if len(roots) != 1:
+        raise ValueError(
+            f"Expected one Quest root event for {quest_id}; found {len(roots)}"
+        )
+
+
 def generate_search_targets(
     leads: list[dict],
     origin_event: str,
     laws: list[str],
     target_file: Path | None = None,
     event_file: Path | None = None,
+    quest_id: str | None = None,
 ) -> dict:
     """Convert discovered leads into bounded targets while preserving overflow.
 
@@ -414,7 +600,11 @@ def generate_search_targets(
     research leads. Deferred leads have not been searched, rejected, or
     evaluated negatively.
     """
+    if quest_id is not None:
+        _validate_quest_generation_context(quest_id)
+
     generated = []
+    generated_provenance = []
 
     processing_budget = 100
     selected_leads, deferred_leads = allocate_fair_leads(
@@ -489,7 +679,23 @@ def generate_search_targets(
                 "or treating it as evidence."
             ),
         )
+        enrollment_event_id = None
+        if quest_id is not None:
+            enrollment_event_id = _record_direct_quest_enrollment(
+                target=target,
+                quest_id=quest_id,
+                event_file=event_file,
+            )
+
         generated.append(target)
+
+        provenance = {"target_id": target["target_id"]}
+        if enrollment_event_id:
+            provenance["quest_enrollment_event_id"] = enrollment_event_id
+        source_reference = lead.get("source_reference")
+        if isinstance(source_reference, dict):
+            provenance["source_reference"] = dict(source_reference)
+        generated_provenance.append(provenance)
 
     deferred = []
     for lead in deferred_leads:
@@ -513,6 +719,7 @@ def generate_search_targets(
     return {
         "generated": generated,
         "deferred": deferred,
+        "generated_provenance": generated_provenance,
     }
 
 
@@ -523,6 +730,7 @@ def run(
     role_output: Path,
     target_file: Path | None = None,
     event_file: Path | None = None,
+    quest_id: str | None = None,
 ) -> Path:
     records = load_records(sweep_path)
     leads = result_rows(records)
@@ -592,6 +800,7 @@ def run(
         laws=event_laws,
         target_file=target_file,
         event_file=event_file,
+        quest_id=quest_id,
     )
     search_targets = target_result["generated"]
     deferred_leads = target_result["deferred"]
@@ -636,11 +845,24 @@ def main() -> None:
     parser.add_argument("--sweep", help="Daily sweep JSONL; defaults to research_queue/daily_sweep/<date>.jsonl")
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT))
     parser.add_argument("--role-output", default=str(ROOT), help="Root for agents/*/daily_logic.md")
+    parser.add_argument(
+        "--quest-id",
+        help=(
+            "Explicitly enroll targets generated by this run in the named Quest. "
+            "Omit to preserve the existing non-Quest-scoped behavior."
+        ),
+    )
     args = parser.parse_args()
     sweep_path = Path(args.sweep) if args.sweep else DEFAULT_SWEEP / f"{args.date}.jsonl"
     if not sweep_path.exists():
         raise SystemExit(f"Sweep file does not exist: {sweep_path}")
-    output_dir = run(args.date, sweep_path, Path(args.output), Path(args.role_output))
+    output_dir = run(
+        args.date,
+        sweep_path,
+        Path(args.output),
+        Path(args.role_output),
+        quest_id=args.quest_id,
+    )
     print(f"Wrote four agent reports to {output_dir}")
 
 

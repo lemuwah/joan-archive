@@ -50,6 +50,114 @@ def write_ledger(path, *events):
     )
 
 
+def test_find_target_enrollments_returns_explicit_membership(tmp_path):
+    quest_id = "QUEST-LOOKUP-ONE"
+    quest_dir = tmp_path / quest_id
+    quest_dir.mkdir()
+    ledger = quest_dir / "events.jsonl"
+    write_ledger(ledger, root_event(quest_id))
+
+    fields = {
+        "quest_id": quest_id,
+        "event_type": "TARGET_ENROLLED",
+        "lineage_role": "QUEST_EVENT",
+        "parent_event_id": "QEV-000001",
+        "recorded_on": "2026-12-08",
+        "actor": "test",
+        "description": "Explicit test membership.",
+        "details": {
+            "membership_kind": "DIRECT",
+            "target_id": "ST-lookup-target",
+            "target_creation_event_id": "EVT-test-create",
+            "reason": "Test membership.",
+            "authorization_basis": "Explicit test enrollment.",
+        },
+    }
+    qe.append_target_enrollment(fields, quest_id, ledger)
+
+    found = qe.find_target_enrollments("ST-lookup-target", tmp_path)
+
+    assert len(found) == 1
+    assert found[0]["quest_id"] == quest_id
+    assert found[0]["ledger"] == ledger
+    assert found[0]["event"]["details"]["target_id"] == "ST-lookup-target"
+
+
+def test_find_target_enrollments_supports_independent_quests(tmp_path):
+    target_id = "ST-shared-target"
+
+    for quest_id in ("QUEST-LOOKUP-ONE", "QUEST-LOOKUP-TWO"):
+        quest_dir = tmp_path / quest_id
+        quest_dir.mkdir()
+        ledger = quest_dir / "events.jsonl"
+        write_ledger(ledger, root_event(quest_id))
+        fields = {
+            "quest_id": quest_id,
+            "event_type": "TARGET_ENROLLED",
+            "lineage_role": "QUEST_EVENT",
+            "parent_event_id": "QEV-000001",
+            "recorded_on": "2026-12-08",
+            "actor": "test",
+            "description": "Independent test membership.",
+            "details": {
+                "membership_kind": "DIRECT",
+                "target_id": target_id,
+                "target_creation_event_id": f"EVT-{quest_id}",
+                "reason": "Test membership.",
+                "authorization_basis": "Explicit test enrollment.",
+            },
+        }
+        qe.append_target_enrollment(fields, quest_id, ledger)
+
+    found = qe.find_target_enrollments(target_id, tmp_path)
+
+    assert [item["quest_id"] for item in found] == [
+        "QUEST-LOOKUP-ONE",
+        "QUEST-LOOKUP-TWO",
+    ]
+
+
+def test_find_target_enrollments_fails_closed_on_malformed_ledger(tmp_path):
+    good_dir = tmp_path / "QUEST-LOOKUP-ONE"
+    good_dir.mkdir()
+    write_ledger(good_dir / "events.jsonl", root_event("QUEST-LOOKUP-ONE"))
+
+    broken_dir = tmp_path / "QUEST-LOOKUP-TWO"
+    broken_dir.mkdir()
+    (broken_dir / "events.jsonl").write_text("{not-json}\\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Invalid JSON"):
+        qe.find_target_enrollments("ST-any-target", tmp_path)
+
+
+def test_find_target_enrollments_fails_closed_on_missing_quest_ledger(tmp_path):
+    (tmp_path / "QUEST-LOOKUP-INCOMPLETE").mkdir()
+
+    with pytest.raises(ValueError, match="missing its events.jsonl ledger"):
+        qe.find_target_enrollments("ST-any-target", tmp_path)
+
+
+def test_find_target_enrollments_ignores_non_quest_directories(tmp_path):
+    ordinary_dir = tmp_path / "corrections"
+    ordinary_dir.mkdir()
+    (ordinary_dir / "notes.txt").write_text("Not a Quest ledger.", encoding="utf-8")
+
+    assert qe.find_target_enrollments("ST-any-target", tmp_path) == []
+
+
+def test_find_target_enrollments_ignores_non_membership_events(tmp_path):
+    quest_id = "QUEST-LOOKUP-EMPTY"
+    quest_dir = tmp_path / quest_id
+    quest_dir.mkdir()
+    write_ledger(
+        quest_dir / "events.jsonl",
+        root_event(quest_id),
+        child_event("QEV-000002", quest_id=quest_id),
+    )
+
+    assert qe.find_target_enrollments("ST-not-enrolled", tmp_path) == []
+
+
 def test_next_event_id_follows_root_event():
     assert qe.next_event_id([root_event()]) == "QEV-000002"
 
@@ -85,8 +193,9 @@ def test_next_event_id_does_not_modify_history():
     assert json.dumps(history, sort_keys=True) == before
 
 
-def test_existing_quest_root_replays_without_modification():
-    ledger = ROOT / "research_queue/quests" / QUEST_ID / "events.jsonl"
+def test_existing_quest_root_replays_without_modification(tmp_path):
+    ledger = tmp_path / "events.jsonl"
+    write_ledger(ledger, root_event())
     before = ledger.read_bytes()
 
     history = qe.load_history(ledger, QUEST_ID)

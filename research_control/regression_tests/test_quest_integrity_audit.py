@@ -560,6 +560,42 @@ def test_inherited_missing_execution_evidence_is_reported_as_unavailable(
     )
 
 
+def test_inherited_enrollment_accepts_previously_created_child_target(
+    tmp_path,
+):
+    paths, _, _, _ = make_inherited_case(tmp_path)
+
+    # The child was originally created during an earlier discovery.
+    original_origin = "EVT-original-origin"
+
+    target_data = yaml.safe_load(paths[1].read_text(encoding="utf-8"))
+    child = next(
+        target for target in target_data["targets"]
+        if target.get("target_id") == "ST-CHILD-001"
+    )
+    child["origin_event"] = original_origin
+    write_targets(paths[1], target_data["targets"])
+
+    spine_events = [
+        json.loads(line)
+        for line in paths[2].read_text(encoding="utf-8").splitlines()
+    ]
+    child_creation = next(
+        event for event in spine_events
+        if event.get("event_id") == "EVT-childcreate"
+    )
+    child_creation["parent_event"] = original_origin
+    write_jsonl(paths[2], spine_events)
+
+    # The current execution/artifact/receipt still independently establishes
+    # the later discovery path that enrolled this existing child.
+    result = audit(paths)
+
+    assert result["status"] == "VALID"
+    assert "INHERITED_CHILD_CREATION_MISMATCH" not in finding_codes(result)
+    assert "INHERITED_CHILD_TARGET_MISMATCH" not in finding_codes(result)
+
+
 def test_valid_inherited_enrollment_requires_exact_receipt_and_artifact(
     tmp_path,
 ):
@@ -761,3 +797,348 @@ def test_inherited_artifact_rejects_absolute_path_outside_workspace(tmp_path):
 
     assert result["status"] == "ERROR"
     assert "INHERITED_ARTIFACT_PATH_OUTSIDE_ROOT" in finding_codes(result)
+
+def add_two_additional_lineage_paths(paths, artifact_path):
+    """Add two verified, independent discovery paths to an enrolled child."""
+    import hashlib
+
+    quest_file, _, event_file = paths
+
+    quest_events = [
+        json.loads(line)
+        for line in quest_file.read_text(encoding="utf-8").splitlines()
+    ]
+    spine_events = [
+        json.loads(line)
+        for line in event_file.read_text(encoding="utf-8").splitlines()
+    ]
+
+    child_enrollment = next(
+        event for event in quest_events
+        if event.get("event_id") == "QEV-000003"
+    )
+    child_id = child_enrollment["details"]["target_id"]
+    parent_id = child_enrollment["details"]["parent_target_id"]
+    enrollment_id = child_enrollment["event_id"]
+    parent_enrollment_id = child_enrollment["details"][
+        "parent_enrollment_event_id"
+    ]
+    execution_id = child_enrollment["details"]["execution_event_id"]
+
+    artifact = json.loads(artifact_path.read_text(encoding="utf-8"))
+
+    sources = (
+        (
+            "library_of_congress",
+            {
+                "record_id": "REC-SYNTHETIC-002",
+                "title": "Independent synthetic Library of Congress result",
+                "url": "https://example.invalid/synthetic-002",
+            },
+        ),
+        (
+            "newspaper_archive",
+            {
+                "record_id": "REC-SYNTHETIC-003",
+                "title": "Independent synthetic newspaper archive result",
+                "url": "https://example.invalid/synthetic-003",
+            },
+        ),
+    )
+
+    for source_name, record in sources:
+        artifact["source_results"][source_name] = {
+            "results": [record],
+            "error": None,
+        }
+        artifact["results"].append(record)
+
+    artifact_path.write_text(
+        json.dumps(artifact, sort_keys=True),
+        encoding="utf-8",
+    )
+    digest = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+
+    # Keep the original inherited enrollment and receipt valid after
+    # expanding the synthetic artifact.
+    child_enrollment["details"]["result_artifact_sha256"] = digest
+
+    for event in spine_events:
+        if event.get("event_id") == "EVT-routingreceipt":
+            event["search_scope"]["artifact_sha256"] = digest
+
+    new_events = []
+    new_receipts = []
+
+    for number, (source_name, _) in enumerate(sources, start=1):
+        receipt_id = f"EVT-lineage-receipt-{number:03d}"
+        lineage_id = f"QEV-{number + 3:06d}"
+
+        new_events.append({
+            "event_id": lineage_id,
+            "quest_id": QUEST_ID,
+            "event_type": "TARGET_LINEAGE_RECORDED",
+            "lineage_role": "QUEST_EVENT",
+            "parent_event_id": enrollment_id,
+            "recorded_on": "2026-12-08",
+            "actor": "test_steward",
+            "description": "Additional independently verified discovery path.",
+            "details": {
+                "target_id": child_id,
+                "parent_target_id": parent_id,
+                "target_enrollment_event_id": enrollment_id,
+                "parent_enrollment_event_id": parent_enrollment_id,
+                "execution_event_id": execution_id,
+                "result_artifact_path": str(artifact_path),
+                "result_artifact_sha256": digest,
+                "routing_receipt_event_id": receipt_id,
+                "source_name": source_name,
+                "result_index": 0,
+                "reason": "A separate source independently discovered the target.",
+                "authorization_basis": "Explicit Quest scope in synthetic test.",
+            },
+        })
+
+        new_receipts.append({
+            "event_id": receipt_id,
+            "event_class": "RESEARCH",
+            "agent": "SEARCH_RESULT_ROUTER",
+            "action": "SEARCH_RESULT_ROUTED",
+            "target": child_id,
+            "status": "READY_SHADOW",
+            "parent_event": execution_id,
+            "search_scope": {
+                "artifact_path": str(artifact_path),
+                "artifact_sha256": digest,
+                "source_name": source_name,
+                "result_index": 0,
+                "source_target_id": parent_id,
+                "execution_event_id": execution_id,
+            },
+        })
+
+    write_jsonl(quest_file, quest_events + new_events)
+    write_jsonl(event_file, spine_events + new_receipts)
+
+
+def test_multiple_additional_lineage_paths_preserve_one_enrollment(
+    tmp_path,
+):
+    paths, artifact_path, _, _ = make_inherited_case(tmp_path)
+
+    add_two_additional_lineage_paths(paths, artifact_path)
+
+    result = audit(paths)
+
+    assert result["status"] == "VALID", result["findings"]
+    assert result["enrolled_targets"] == 2
+    assert result["unenrolled_targets"] == 0
+
+    quest_events = [
+        json.loads(line)
+        for line in paths[0].read_text(encoding="utf-8").splitlines()
+    ]
+    spine_events = [
+        json.loads(line)
+        for line in paths[2].read_text(encoding="utf-8").splitlines()
+    ]
+
+    enrollments = [
+        event for event in quest_events
+        if event["event_type"] == "TARGET_ENROLLED"
+    ]
+    lineage = [
+        event for event in quest_events
+        if event["event_type"] == "TARGET_LINEAGE_RECORDED"
+    ]
+    child_creations = [
+        event for event in spine_events
+        if event.get("action") == "NEW_SEARCH_TARGET"
+        and event.get("target") == "ST-CHILD-001"
+    ]
+
+    assert len(enrollments) == 2
+    assert len(lineage) == 2
+    assert len(child_creations) == 1
+    assert all(
+        "target_creation_event_id" not in event["details"]
+        for event in lineage
+    )
+    assert {
+        event["parent_event_id"] for event in lineage
+    } == {"QEV-000003"}
+    assert {
+        event["details"]["source_name"] for event in lineage
+    } == {"library_of_congress", "newspaper_archive"}
+
+
+def test_additional_lineage_rejects_artifact_hash_mismatch(tmp_path):
+    paths, artifact_path, _, _ = make_inherited_case(tmp_path)
+    add_two_additional_lineage_paths(paths, artifact_path)
+
+    quest_file = paths[0]
+    events = [
+        json.loads(line)
+        for line in quest_file.read_text(encoding="utf-8").splitlines()
+    ]
+    lineage = next(
+        event for event in events
+        if event["event_type"] == "TARGET_LINEAGE_RECORDED"
+    )
+    lineage["details"]["result_artifact_sha256"] = "0" * 64
+    write_jsonl(quest_file, events)
+
+    result = audit(paths)
+
+    assert result["status"] == "ERROR"
+    assert "INHERITED_ARTIFACT_HASH_MISMATCH" in finding_codes(result)
+
+
+def test_additional_lineage_rejects_invalid_source_result_index(tmp_path):
+    paths, artifact_path, _, _ = make_inherited_case(tmp_path)
+    add_two_additional_lineage_paths(paths, artifact_path)
+
+    quest_file = paths[0]
+    events = [
+        json.loads(line)
+        for line in quest_file.read_text(encoding="utf-8").splitlines()
+    ]
+    lineage = next(
+        event for event in events
+        if event["event_type"] == "TARGET_LINEAGE_RECORDED"
+    )
+    lineage["details"]["result_index"] = 9
+    write_jsonl(quest_file, events)
+
+    result = audit(paths)
+
+    assert result["status"] == "ERROR"
+    assert "INHERITED_ROUTING_RECEIPT_MISMATCH" in finding_codes(result)
+
+
+def test_additional_lineage_rejects_receipt_for_wrong_target(tmp_path):
+    paths, artifact_path, _, _ = make_inherited_case(tmp_path)
+    add_two_additional_lineage_paths(paths, artifact_path)
+
+    event_file = paths[2]
+    events = [
+        json.loads(line)
+        for line in event_file.read_text(encoding="utf-8").splitlines()
+    ]
+    receipt = next(
+        event for event in events
+        if event.get("event_id") == "EVT-lineage-receipt-001"
+    )
+    receipt["target"] = "ST-UNRELATED-TARGET"
+    write_jsonl(event_file, events)
+
+    result = audit(paths)
+
+    assert result["status"] == "ERROR"
+    assert "INHERITED_ROUTING_RECEIPT_MISMATCH" in finding_codes(result)
+
+
+def test_additional_lineage_rejects_missing_source_result_even_when_receipt_agrees(
+    tmp_path,
+):
+    paths, artifact_path, _, _ = make_inherited_case(tmp_path)
+    add_two_additional_lineage_paths(paths, artifact_path)
+
+    quest_file = paths[0]
+    quest_events = [
+        json.loads(line)
+        for line in quest_file.read_text(encoding="utf-8").splitlines()
+    ]
+    lineage = next(
+        event for event in quest_events
+        if event["event_type"] == "TARGET_LINEAGE_RECORDED"
+    )
+    lineage["details"]["result_index"] = 9
+    write_jsonl(quest_file, quest_events)
+
+    event_file = paths[2]
+    spine_events = [
+        json.loads(line)
+        for line in event_file.read_text(encoding="utf-8").splitlines()
+    ]
+    receipt_id = lineage["details"]["routing_receipt_event_id"]
+    receipt = next(
+        event for event in spine_events
+        if event.get("event_id") == receipt_id
+    )
+    receipt["search_scope"]["result_index"] = 9
+    write_jsonl(event_file, spine_events)
+
+    result = audit(paths)
+
+    assert result["status"] == "ERROR"
+    assert "INHERITED_RESULT_REFERENCE_INVALID" in finding_codes(result)
+
+
+def test_additional_lineage_rejects_reused_routing_receipt(tmp_path):
+    paths, artifact_path, _, _ = make_inherited_case(tmp_path)
+    add_two_additional_lineage_paths(paths, artifact_path)
+
+    quest_file = paths[0]
+    events = [
+        json.loads(line)
+        for line in quest_file.read_text(encoding="utf-8").splitlines()
+    ]
+
+    original = next(
+        event for event in events
+        if event["event_type"] == "TARGET_LINEAGE_RECORDED"
+    )
+
+    duplicate = json.loads(json.dumps(original))
+    duplicate["event_id"] = "QEV-000006"
+    duplicate["description"] = "Duplicate use of an existing routing receipt."
+
+    write_jsonl(quest_file, events + [duplicate])
+
+    result = audit(paths)
+
+    assert result["status"] == "ERROR"
+    assert "TARGET_LINEAGE_RECEIPT_REUSED" in finding_codes(result)
+
+
+def test_direct_enrollment_rejects_non_root_parent(tmp_path):
+    enrollment = enrollment_event()
+    enrollment["parent_event_id"] = "QEV-000002"
+
+    intermediate = {
+        "event_id": "QEV-000002",
+        "quest_id": QUEST_ID,
+        "event_type": "STEWARD_MISSION_HISTORY_RECORDED",
+        "lineage_role": "QUEST_EVENT",
+        "parent_event_id": "QEV-000001",
+        "recorded_on": "2026-12-06",
+        "actor": "test",
+        "description": "Synthetic intermediate Quest event.",
+    }
+
+    # Move the enrollment to the next event ID so the parent exists earlier.
+    enrollment["event_id"] = "QEV-000003"
+
+    target = target_record()
+    creation_event = {
+        "event_id": "EVT-aaaaaaaaaaaa",
+        "event_class": "RESEARCH",
+        "agent": "SEARCH_TARGET_GENERATOR",
+        "action": "NEW_SEARCH_TARGET",
+        "target": target["target_id"],
+        "status": "READY_SHADOW",
+        "parent_event": "",
+    }
+
+    paths = make_case(
+        tmp_path,
+        quest_events=[root_event(), intermediate, enrollment],
+        targets=[target],
+        spine_events=[creation_event],
+    )
+
+    result = audit(paths)
+
+    assert result["status"] == "ERROR"
+    assert "DIRECT_ENROLLMENT_ROOT_PARENT_MISMATCH" in finding_codes(result)

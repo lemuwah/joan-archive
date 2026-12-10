@@ -294,6 +294,567 @@ def append_event_with_generated_id(
             fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
 
 
+
+def append_target_enrollment(
+    event_fields: dict,
+    quest_id: str,
+    ledger: Path,
+) -> str:
+    """Append or reuse one direct TARGET_ENROLLED receipt atomically.
+
+    The semantic duplicate check and append occur under the Quest ledger lock.
+    A retry for the same target and creation receipt returns the original event
+    ID. Conflicting or duplicate enrollment history fails closed.
+    """
+    if not isinstance(event_fields, dict):
+        raise ValueError("Enrollment event fields must be an object")
+    if event_fields.get("event_type") != "TARGET_ENROLLED":
+        raise ValueError("Only TARGET_ENROLLED events may use this helper")
+    if event_fields.get("quest_id") != quest_id:
+        raise ValueError("Enrollment Quest ID does not match the requested Quest")
+
+    details = event_fields.get("details")
+    if not isinstance(details, dict):
+        raise ValueError("Enrollment details must be an object")
+
+    target_id = details.get("target_id")
+    creation_event_id = details.get("target_creation_event_id")
+    if not isinstance(target_id, str) or not target_id.strip():
+        raise ValueError("Enrollment requires a non-empty target_id")
+    if not isinstance(creation_event_id, str) or not creation_event_id.strip():
+        raise ValueError("Enrollment requires target_creation_event_id")
+    if details.get("membership_kind") != "DIRECT":
+        raise ValueError("This helper only records DIRECT membership")
+    for field in ("reason", "authorization_basis"):
+        value = details.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Enrollment requires non-empty {field}")
+
+    lock_path = ledger.with_name(ledger.name + ".lock")
+    with lock_path.open("a", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+        try:
+            history = load_history(ledger, quest_id)
+
+            roots = [
+                event for event in history
+                if event.get("lineage_role") == "ROOT_EVENT"
+            ]
+            if len(roots) != 1:
+                raise ValueError(
+                    f"Expected exactly one Quest root event; found {len(roots)}"
+                )
+            root_id = roots[0]["event_id"]
+
+            if event_fields.get("parent_event_id") != root_id:
+                raise ValueError(
+                    "Direct enrollment must be parented to the Quest root event"
+                )
+
+            existing = [
+                event for event in history
+                if event.get("event_type") == "TARGET_ENROLLED"
+                and isinstance(event.get("details"), dict)
+                and event["details"].get("target_id") == target_id
+            ]
+            if len(existing) > 1:
+                raise ValueError(
+                    f"Multiple enrollment receipts already exist for {target_id}"
+                )
+            if existing:
+                prior = existing[0]
+                prior_details = prior["details"]
+                if (
+                    prior_details.get("membership_kind") != "DIRECT"
+                    or prior_details.get("target_creation_event_id")
+                    != creation_event_id
+                    or prior.get("parent_event_id") != root_id
+                ):
+                    raise ValueError(
+                        f"Existing enrollment conflicts with requested enrollment "
+                        f"for {target_id}"
+                    )
+                if not prior_details.get("reason") or not prior_details.get(
+                    "authorization_basis"
+                ):
+                    raise ValueError(
+                        f"Existing enrollment basis is incomplete for {target_id}"
+                    )
+                return prior["event_id"]
+
+            event = dict(event_fields)
+            event["event_id"] = next_event_id(history)
+            validate_candidate(event, history, quest_id)
+            _append_event_locked(event, ledger)
+            return event["event_id"]
+        finally:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+
+
+
+def append_inherited_target_enrollment(
+    event_fields: dict,
+    quest_id: str,
+    ledger: Path,
+) -> str:
+    """Append or reuse the first inherited enrollment for a target.
+
+    The source target must already belong to this Quest. The first discovery
+    path establishes the child's membership and preserves both its original
+    creation receipt and the current discovery provenance.
+    """
+    if not isinstance(event_fields, dict):
+        raise ValueError("Inherited enrollment event fields must be an object")
+    if "event_id" in event_fields:
+        raise ValueError("Do not supply event_id when recording inherited enrollment")
+    if event_fields.get("event_type") != "TARGET_ENROLLED":
+        raise ValueError("Only TARGET_ENROLLED events may use this helper")
+    if event_fields.get("quest_id") != quest_id:
+        raise ValueError("Enrollment Quest ID does not match the requested Quest")
+
+    details = event_fields.get("details")
+    if not isinstance(details, dict):
+        raise ValueError("Inherited enrollment details must be an object")
+    if details.get("membership_kind") != "INHERITED":
+        raise ValueError("This helper only records INHERITED membership")
+
+    required_strings = (
+        "target_id",
+        "target_creation_event_id",
+        "parent_target_id",
+        "parent_enrollment_event_id",
+        "execution_event_id",
+        "result_artifact_path",
+        "result_artifact_sha256",
+        "routing_receipt_event_id",
+        "source_name",
+        "reason",
+        "authorization_basis",
+    )
+    for field in required_strings:
+        value = details.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Inherited enrollment requires non-empty {field}")
+
+    target_id = details["target_id"]
+    parent_target_id = details["parent_target_id"]
+    if target_id == parent_target_id:
+        raise ValueError("A target cannot inherit membership from itself")
+
+    if not re.fullmatch(r"[0-9a-f]{64}", details["result_artifact_sha256"]):
+        raise ValueError(
+            "Inherited enrollment result_artifact_sha256 must be a lowercase SHA256"
+        )
+
+    result_index = details.get("result_index")
+    if (
+        not isinstance(result_index, int)
+        or isinstance(result_index, bool)
+        or result_index < 0
+    ):
+        raise ValueError(
+            "Inherited enrollment result_index must be a non-negative integer"
+        )
+
+    parent_enrollment_id = details["parent_enrollment_event_id"]
+    if event_fields.get("parent_event_id") != parent_enrollment_id:
+        raise ValueError(
+            "Inherited enrollment must be parented to the discovery-parent enrollment"
+        )
+
+    lock_path = ledger.with_name(ledger.name + ".lock")
+    with lock_path.open("a", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+        try:
+            history = load_history(ledger, quest_id)
+            by_id = {event["event_id"]: event for event in history}
+            positions = {
+                event["event_id"]: index for index, event in enumerate(history)
+            }
+
+            roots = [
+                event for event in history
+                if event.get("lineage_role") == "ROOT_EVENT"
+            ]
+            if len(roots) != 1:
+                raise ValueError("Quest history must contain exactly one root event")
+            root_id = roots[0]["event_id"]
+
+            def require_enrollment(
+                event_id: str,
+                expected_target: str,
+                ancestry: frozenset = frozenset(),
+            ) -> dict:
+                if event_id in ancestry:
+                    raise ValueError("Circular enrollment ancestry detected")
+
+                enrollment = by_id.get(event_id)
+                if not isinstance(enrollment, dict):
+                    raise ValueError(
+                        f"Referenced parent enrollment does not exist: {event_id}"
+                    )
+
+                enrollment_details = enrollment.get("details")
+                if (
+                    enrollment.get("event_type") != "TARGET_ENROLLED"
+                    or not isinstance(enrollment_details, dict)
+                    or enrollment_details.get("target_id") != expected_target
+                    or enrollment_details.get("membership_kind") not in {
+                        "DIRECT", "INHERITED"
+                    }
+                    or not isinstance(enrollment_details.get("reason"), str)
+                    or not enrollment_details["reason"].strip()
+                    or not isinstance(
+                        enrollment_details.get("authorization_basis"), str
+                    )
+                    or not enrollment_details["authorization_basis"].strip()
+                ):
+                    raise ValueError(
+                        f"Referenced enrollment is invalid for target {expected_target}"
+                    )
+
+                matching = [
+                    event for event in history
+                    if event.get("event_type") == "TARGET_ENROLLED"
+                    and isinstance(event.get("details"), dict)
+                    and event["details"].get("target_id") == expected_target
+                ]
+                if len(matching) != 1:
+                    raise ValueError(
+                        f"Expected exactly one enrollment for target {expected_target}; "
+                        f"found {len(matching)}"
+                    )
+
+                kind = enrollment_details["membership_kind"]
+                if kind == "DIRECT":
+                    if enrollment.get("parent_event_id") != root_id:
+                        raise ValueError(
+                            f"Direct enrollment {event_id} must descend from "
+                            "the Quest root event"
+                        )
+                else:
+                    ancestor_id = enrollment_details.get(
+                        "parent_enrollment_event_id"
+                    )
+                    ancestor_target = enrollment_details.get("parent_target_id")
+                    if (
+                        not isinstance(ancestor_id, str)
+                        or not ancestor_id.strip()
+                        or not isinstance(ancestor_target, str)
+                        or not ancestor_target.strip()
+                        or enrollment.get("parent_event_id") != ancestor_id
+                        or positions.get(ancestor_id, float("inf"))
+                        >= positions.get(event_id, -1)
+                    ):
+                        raise ValueError(
+                            f"Inherited enrollment {event_id} has invalid "
+                            "parent enrollment ancestry"
+                        )
+
+                    require_enrollment(
+                        ancestor_id,
+                        ancestor_target,
+                        ancestry | {event_id},
+                    )
+
+                return enrollment
+
+            require_enrollment(parent_enrollment_id, parent_target_id)
+
+            requested = dict(event_fields)
+            receipt_id = details["routing_receipt_event_id"]
+            receipt_matches = [
+                event for event in history
+                if event.get("event_type") == "TARGET_ENROLLED"
+                and isinstance(event.get("details"), dict)
+                and event["details"].get("membership_kind") == "INHERITED"
+                and event["details"].get("routing_receipt_event_id") == receipt_id
+            ]
+            if len(receipt_matches) > 1:
+                raise ValueError(
+                    "Multiple inherited enrollments already reference this routing receipt"
+                )
+            if receipt_matches:
+                prior = dict(receipt_matches[0])
+                prior.pop("event_id", None)
+                if prior != requested:
+                    raise ValueError(
+                        "Existing inherited enrollment receipt conflicts with request"
+                    )
+                return receipt_matches[0]["event_id"]
+
+            existing_target = [
+                event for event in history
+                if event.get("event_type") == "TARGET_ENROLLED"
+                and isinstance(event.get("details"), dict)
+                and event["details"].get("target_id") == target_id
+            ]
+            if existing_target:
+                raise ValueError(
+                    f"Target {target_id} is already enrolled in this Quest"
+                )
+
+            event = dict(event_fields)
+            event["event_id"] = next_event_id(history)
+            validate_candidate(event, history, quest_id)
+            _append_event_locked(event, ledger)
+            return event["event_id"]
+        finally:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+
+
+def append_target_lineage(
+    event_fields: dict,
+    quest_id: str,
+    ledger: Path,
+) -> str:
+    """Append or reuse an additional discovery path for an enrolled target.
+
+    Each lineage event is a direct child of the receiving target's original
+    TARGET_ENROLLED event. The integrity auditor verifies the external
+    execution, artifact, source-result, and routing-receipt chain.
+    """
+    if not isinstance(event_fields, dict):
+        raise ValueError("Lineage event fields must be an object")
+    if "event_id" in event_fields:
+        raise ValueError("Do not supply event_id when recording target lineage")
+    if event_fields.get("event_type") != "TARGET_LINEAGE_RECORDED":
+        raise ValueError("Only TARGET_LINEAGE_RECORDED events may use this helper")
+    if event_fields.get("quest_id") != quest_id:
+        raise ValueError("Lineage Quest ID does not match the requested Quest")
+
+    details = event_fields.get("details")
+    if not isinstance(details, dict):
+        raise ValueError("Lineage details must be an object")
+
+    required_strings = (
+        "target_id",
+        "parent_target_id",
+        "target_enrollment_event_id",
+        "parent_enrollment_event_id",
+        "execution_event_id",
+        "result_artifact_path",
+        "result_artifact_sha256",
+        "routing_receipt_event_id",
+        "source_name",
+        "reason",
+        "authorization_basis",
+    )
+    for field in required_strings:
+        value = details.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Lineage requires non-empty {field}")
+
+    if details["target_id"] == details["parent_target_id"]:
+        raise ValueError("A target cannot be its own discovery parent")
+
+    if not re.fullmatch(r"[0-9a-f]{64}", details["result_artifact_sha256"]):
+        raise ValueError("Lineage result_artifact_sha256 must be a lowercase SHA256")
+
+    result_index = details.get("result_index")
+    if not isinstance(result_index, int) or isinstance(result_index, bool) or result_index < 0:
+        raise ValueError("Lineage result_index must be a non-negative integer")
+
+    receiving_enrollment_id = details["target_enrollment_event_id"]
+    parent_enrollment_id = details["parent_enrollment_event_id"]
+    if receiving_enrollment_id == parent_enrollment_id:
+        raise ValueError("Receiving and discovery-parent enrollments must differ")
+    if event_fields.get("parent_event_id") != receiving_enrollment_id:
+        raise ValueError(
+            "Lineage event must be parented to the receiving target's enrollment"
+        )
+
+    lock_path = ledger.with_name(ledger.name + ".lock")
+    with lock_path.open("a", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+        try:
+            history = load_history(ledger, quest_id)
+            by_id = {event["event_id"]: event for event in history}
+            positions = {
+                event.get("event_id"): index
+                for index, event in enumerate(history)
+            }
+            roots = [
+                event for event in history
+                if event.get("lineage_role") == "ROOT_EVENT"
+            ]
+            if len(roots) != 1:
+                raise ValueError("Quest history must contain exactly one root event")
+            root_id = roots[0].get("event_id")
+
+            def require_enrollment(
+                event_id: str,
+                expected_target: str,
+                ancestry: frozenset = frozenset(),
+            ) -> dict:
+                if event_id in ancestry:
+                    raise ValueError("Circular enrollment ancestry detected")
+
+                enrollment = by_id.get(event_id)
+                if not isinstance(enrollment, dict):
+                    raise ValueError(
+                        f"Referenced enrollment does not exist: {event_id}"
+                    )
+
+                enrollment_details = enrollment.get("details")
+                if (
+                    enrollment.get("event_type") != "TARGET_ENROLLED"
+                    or not isinstance(enrollment_details, dict)
+                    or enrollment_details.get("target_id") != expected_target
+                    or enrollment_details.get("membership_kind") not in {
+                        "DIRECT", "INHERITED"
+                    }
+                    or not isinstance(enrollment_details.get("reason"), str)
+                    or not enrollment_details["reason"].strip()
+                    or not isinstance(
+                        enrollment_details.get("authorization_basis"), str
+                    )
+                    or not enrollment_details["authorization_basis"].strip()
+                ):
+                    raise ValueError(
+                        f"Referenced enrollment is invalid for target {expected_target}"
+                    )
+
+                matching = [
+                    event for event in history
+                    if event.get("event_type") == "TARGET_ENROLLED"
+                    and isinstance(event.get("details"), dict)
+                    and event["details"].get("target_id") == expected_target
+                ]
+                if len(matching) != 1:
+                    raise ValueError(
+                        f"Expected exactly one enrollment for target {expected_target}; "
+                        f"found {len(matching)}"
+                    )
+
+                kind = enrollment_details["membership_kind"]
+                if kind == "DIRECT":
+                    if enrollment.get("parent_event_id") != root_id:
+                        raise ValueError(
+                            f"Direct enrollment {event_id} must descend from "
+                            "the Quest root event"
+                        )
+                else:
+                    parent_id = enrollment_details.get(
+                        "parent_enrollment_event_id"
+                    )
+                    parent_target = enrollment_details.get("parent_target_id")
+                    parent = by_id.get(parent_id)
+
+                    if (
+                        not isinstance(parent_id, str)
+                        or not parent_id.strip()
+                        or not isinstance(parent_target, str)
+                        or not parent_target.strip()
+                        or not isinstance(parent, dict)
+                        or parent.get("event_type") != "TARGET_ENROLLED"
+                        or positions.get(parent_id, float("inf"))
+                        >= positions.get(event_id, -1)
+                        or enrollment.get("parent_event_id") != parent_id
+                    ):
+                        raise ValueError(
+                            f"Inherited enrollment {event_id} has invalid "
+                            "parent enrollment ancestry"
+                        )
+
+                    require_enrollment(
+                        parent_id,
+                        parent_target,
+                        ancestry | {event_id},
+                    )
+
+                return enrollment
+
+            require_enrollment(receiving_enrollment_id, details["target_id"])
+            require_enrollment(parent_enrollment_id, details["parent_target_id"])
+
+            requested = dict(event_fields)
+            existing = [
+                event for event in history
+                if event.get("event_type") == "TARGET_LINEAGE_RECORDED"
+                and isinstance(event.get("details"), dict)
+                and event["details"].get("routing_receipt_event_id")
+                == details["routing_receipt_event_id"]
+            ]
+            if len(existing) > 1:
+                raise ValueError(
+                    "Multiple lineage events already reference this routing receipt"
+                )
+            if existing:
+                prior = dict(existing[0])
+                prior.pop("event_id", None)
+                if prior != requested:
+                    raise ValueError(
+                        "Existing lineage receipt conflicts with requested lineage"
+                    )
+                return existing[0]["event_id"]
+
+            event = dict(event_fields)
+            event["event_id"] = next_event_id(history)
+            validate_candidate(event, history, quest_id)
+            _append_event_locked(event, ledger)
+            return event["event_id"]
+        finally:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+
+
+def find_target_enrollments(
+    target_id: str,
+    quests_root: Path | None = None,
+) -> list[dict]:
+    """Find explicit Quest memberships for a target across valid Quest ledgers.
+
+    Every discovered ledger is replay-validated. A malformed ledger fails the
+    lookup closed rather than allowing incomplete membership conclusions.
+    """
+    if not isinstance(target_id, str) or not target_id.strip():
+        raise ValueError("Target membership lookup requires a non-empty target_id")
+
+    root = Path(quests_root) if quests_root is not None else (
+        ROOT / "research_queue" / "quests"
+    )
+    if not root.is_dir():
+        return []
+
+    matches = []
+    for quest_dir in sorted(root.iterdir(), key=lambda item: item.name):
+        if not quest_dir.is_dir():
+            continue
+        if not QUEST_ID_PATTERN.fullmatch(quest_dir.name):
+            continue
+
+        ledger = quest_dir / "events.jsonl"
+        if not ledger.exists():
+            raise ValueError(
+                f"Quest directory is missing its events.jsonl ledger: {quest_dir}"
+            )
+        if not ledger.is_file():
+            raise ValueError(f"Quest ledger is not a regular file: {ledger}")
+
+        try:
+            ledger.resolve().relative_to(root.resolve())
+        except ValueError as exc:
+            raise ValueError(
+                f"Quest ledger resolves outside the Quest root: {ledger}"
+            ) from exc
+
+        history = load_history(ledger, quest_dir.name)
+        for event in history:
+            details = event.get("details")
+            if (
+                event.get("event_type") == "TARGET_ENROLLED"
+                and isinstance(details, dict)
+                and details.get("target_id") == target_id
+            ):
+                matches.append({
+                    "quest_id": quest_dir.name,
+                    "ledger": ledger,
+                    "event": event,
+                })
+
+    return matches
+
+
 def default_ledger(quest_id: str) -> Path:
     if not QUEST_ID_PATTERN.fullmatch(quest_id):
         raise ValueError(f"Invalid Quest ID: {quest_id!r}")
