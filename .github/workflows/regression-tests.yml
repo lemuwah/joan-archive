@@ -1,17 +1,15 @@
-name: Research Control Regression Tests
+name: Archive Research Integrity Tests
 
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  regression:
+  archive-tests:
     runs-on: ubuntu-latest
 
     steps:
@@ -23,17 +21,26 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install regression-test dependency
+      - name: Install test dependencies
         run: python -m pip install pyyaml requests pytest
 
-      - name: Run regression tests
+      - name: Run expanded archive test suite
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
         run: |
-          for f in research_control/regression_tests/test_*.py; do
-            python "$f"
-          done
-
-      - name: Run full regression suite with pytest
-        run: python -m pytest -q research_control/regression_tests/
+          python -m pytest -q -p no:cacheprovider \
+            research_control/regression_tests \
+            tools/research_control \
+            tools/evidence_pipeline/tests \
+            tools/daily_research \
+            tools/test_*.py
 
       - name: Run control-plane self-test
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
         run: python tools/research_control/test_control_plane.py
+
+      - name: Run agent-chain self-test
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python tools/research_control/test_agent_chain.py
