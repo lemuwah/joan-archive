@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 
+import pytest
+
 from tools.evidence_pipeline.intake_bridge import (
     AI_DISCLAIMER,
     build_ai_evidence_event,
@@ -9,101 +11,115 @@ from tools.evidence_pipeline.intake_bridge import (
 def source():
     return {
         "title": "RI State Archives Land Records No. 1",
-        "locator": "folios 259–260",
+        "locator": "https://example.org/record/1",
         "access_method": "DIGITAL_IMAGE",
         "repository": "RI State Archives",
         "collection": "Land Records",
-        "page_or_image": "259–260",
+        "page_or_image": "folios 259–260, image 133",
     }
 
 
+def build(**overrides):
+    args = {
+        "evidence_id": "EVID-000901",
+        "source": source(),
+        "source_status": "PRIMARY_READ",
+        "literal_observation": "AI reports reading the words 'Joane Greene his wife'.",
+        "actor": "research-agent",
+        "platform": "AI",
+        "access_method": "DIGITAL_IMAGE",
+    }
+    args.update(overrides)
+    return build_ai_evidence_event(**args)
+
+
 def test_ai_evidence_is_allowed_without_human_verification():
-    event = build_ai_evidence_event(
-        evidence_id="EVID-000901",
-        source=source(),
-        source_status="PRIMARY_READ",
-        literal_observation="AI reports that the instrument names Joane Greene as wife.",
-        actor="research-agent",
-        platform="AI",
-        access_method="DIGITAL_IMAGE",
-        finding_id="FINDING-fe55dd3e755e",
-    )
+    event = build(finding_id="FINDING-example")
 
     assert event["provenance"]["actor_type"] == "AI"
-    assert "FINDING-fe55dd3e755e" in event["provenance"]["session"]
-    assert AI_DISCLAIMER in event["provenance"]["session"]
+    assert "FINDING=FINDING-example" in event["provenance"]["session"]
+    assert event["provenance"]["disclaimer"] == AI_DISCLAIMER
+    assert event["source_status"] == "PRIMARY_READ"
 
 
 def test_claims_are_not_inherited_from_finding():
-    event = build_ai_evidence_event(
-        evidence_id="EVID-000902",
-        source=source(),
-        source_status="PRIMARY_READ",
-        literal_observation="Joane Greene is named in the instrument.",
-        actor="research-agent",
-        platform="AI",
-        access_method="DIGITAL_IMAGE",
-        finding_id="FINDING-fe55dd3e755e",
-    )
-
-    assert event["claim_refs"] == []
+    assert build(finding_id="FINDING-example")["claim_refs"] == []
 
 
 def test_interpretation_remains_separate():
-    event = build_ai_evidence_event(
-        evidence_id="EVID-000903",
-        source=source(),
-        source_status="PRIMARY_READ",
-        literal_observation="The words 'Joane Greene his wife' are reported.",
-        actor="research-agent",
-        platform="AI",
-        access_method="DIGITAL_IMAGE",
-        interpretation="This may identify Joan as John's wife at the time of the instrument.",
+    event = build(
+        literal_observation="AI reports reading the words 'Joane Greene his wife'.",
+        interpretation="This may identify Joane as John's wife at the time.",
     )
 
-    assert event["literal_observation"].startswith("The words")
+    assert "may identify" not in event["literal_observation"]
     assert event["interpretation"].startswith("This may identify")
 
 
 def test_ai_cannot_create_human_verified_evidence():
-    try:
-        build_ai_evidence_event(
-            evidence_id="EVID-000904",
-            source=source(),
-            source_status="PRIMARY_VERIFIED",
-            literal_observation="Joane Greene is named.",
-            actor="research-agent",
-            platform="AI",
-            access_method="DIGITAL_IMAGE",
-        )
-    except ValueError as exc:
-        assert "PRIMARY_VERIFIED" in str(exc)
-    else:
-        raise AssertionError(
-            "AI-first bridge incorrectly allowed PRIMARY_VERIFIED evidence"
-        )
+    with pytest.raises(ValueError, match="source_status"):
+        build(source_status="PRIMARY_VERIFIED")
+
+
+def test_unread_source_cannot_be_admitted_with_an_observation():
+    with pytest.raises(ValueError, match="source_status"):
+        build(source_status="LOCATED_UNREAD")
+
+
+def test_missing_source_locator_is_rejected():
+    bad_source = source()
+    bad_source["locator"] = "  "
+
+    with pytest.raises(ValueError, match="source.locator"):
+        build(source=bad_source)
+
+
+def test_digital_image_requires_page_or_image_anchor():
+    bad_source = source()
+    del bad_source["page_or_image"]
+
+    with pytest.raises(ValueError, match="page_or_image"):
+        build(source=bad_source)
+
+
+def test_conflicting_access_methods_are_rejected():
+    bad_source = source()
+    bad_source["access_method"] = "DIGITAL_TEXT"
+
+    with pytest.raises(ValueError, match="conflicts"):
+        build(source=bad_source)
+
+
+def test_invalid_access_method_is_rejected():
+    with pytest.raises(ValueError, match="access_method"):
+        build(access_method="MAGIC")
+
+
+def test_invalid_evidence_id_is_rejected():
+    with pytest.raises(ValueError, match="evidence_id"):
+        build(evidence_id="not-an-evidence-id")
+
+
+def test_blank_actor_or_platform_is_rejected():
+    with pytest.raises(ValueError, match="actor"):
+        build(actor=" ")
+
+    with pytest.raises(ValueError, match="platform"):
+        build(platform=" ")
+
+
+def test_unknown_source_fields_are_rejected():
+    bad_source = source()
+    bad_source["human_approved"] = True
+
+    with pytest.raises(ValueError, match="not supported"):
+        build(source=bad_source)
 
 
 def test_ai_work_is_not_claimed_as_human_verification():
-    event = build_ai_evidence_event(
-        evidence_id="EVID-000905",
-        source=source(),
-        source_status="PRIMARY_READ",
-        literal_observation="No Joan signature or mark is visible in the reviewed image.",
-        actor="research-agent",
-        platform="AI",
-        access_method="DIGITAL_IMAGE",
-    )
+    event = build()
 
     assert event["provenance"]["actor_type"] == "AI"
     assert "verification" not in event
     assert "human" not in event["provenance"]["actor"].lower()
-
-
-if __name__ == "__main__":
-    test_ai_evidence_is_allowed_without_human_verification()
-    test_claims_are_not_inherited_from_finding()
-    test_interpretation_remains_separate()
-    test_ai_cannot_create_human_verified_evidence()
-    test_ai_work_is_not_claimed_as_human_verification()
-    print("AI-FIRST EVIDENCE INTAKE BRIDGE TESTS: PASS")
+    assert "not human verification" in event["provenance"]["disclaimer"]

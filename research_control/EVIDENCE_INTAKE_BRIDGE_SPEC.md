@@ -6,8 +6,12 @@
 
 ## 1. Purpose
 
-The Evidence Intake Bridge is a narrow intake adapter between a
-human-reviewed candidate source and the structured Evidence Event ledger.
+The Evidence Intake Bridge is an AI-first intake adapter between
+documented research activity and the structured Evidence Event ledger.
+
+A candidate source may provide useful metadata and lineage, but prior
+human review or authorization is not a prerequisite for recording an
+AI-generated Evidence Event.
 
 Its purpose is to preserve documentary observations in a structured,
 auditable form without deciding historical truth.
@@ -90,8 +94,13 @@ A later human verification process may independently verify an AI-generated Evid
 
 ## 5. Candidate-to-Evidence Mapping
 
-The bridge may copy or normalize source-level facts that are already
-authorized by the candidate record.
+The bridge may use candidate records as optional upstream inputs and
+may preserve or normalize source metadata when its meaning is clear.
+
+A candidate record does not itself establish source rights, documentary
+truth, human verification, or permission to publish. AI research may
+also proceed directly from a located and inspected source when no
+candidate record exists.
 
 | Candidate field | Evidence field | Rule |
 |---|---|---|
@@ -142,10 +151,21 @@ process.
 
 ## 7. Observation Boundary
 
-`literal_observation` is the most important field in the Evidence Event.
+`literal_observation` is the AI-attributed report of what the
+research system reads or observes in an identified source.
 
-It must contain only what the source literally shows or what has been
-explicitly established through documented human review.
+For AI intake, this field records the system's source-reading observation;
+it does not certify that the reading is correct or independently verified.
+The AI actor, platform, timestamp, and explicit disclaimer must remain
+attached to the event.
+
+The observation must stay narrowly tied to the inspected source and must
+not contain interpretation, identity resolution, or historical conclusions.
+Uncertainty, illegibility, and alternative readings must be stated rather
+than silently resolved.
+
+Later human verification, if it occurs, is a separate attributed activity.
+It must not rewrite the original AI observation or provenance.
 
 The bridge must not manufacture observations from:
 
@@ -325,8 +345,9 @@ collision and family-tree inference are active research risks.
 
 ## 14. Contradiction Preservation
 
-If an authorized candidate contains a contradiction, uncertainty, or
-contamination warning, the bridge must preserve it.
+If a candidate record or source observation contains a contradiction,
+uncertainty, or contamination warning, the bridge must preserve it.
+Candidate authorization is not an admission prerequisite.
 
 The bridge must not:
 
@@ -560,11 +581,13 @@ A finding may contain:
 - source candidates
 - uncertainty
 
-Only an appropriately authorized candidate source may enter Evidence
-Event intake.
+A source observation may enter AI Evidence Event intake when it
+satisfies Sections 4, 6, 7, and 19, whether or not a candidate record
+or human authorization exists.
 
 A finding itself is not documentary evidence merely because it was
-reviewed by four agents.
+reviewed by four agents. A finding may, however, provide traceable
+lineage to an independently located and inspected source.
 
 ---
 
@@ -583,31 +606,42 @@ They do not collectively vote a claim into proof.
 
 Agent agreement is not independent corroboration.
 
-The human authorization gate remains necessary before source-level
-evidence intake.
+The review funnel is not a human authorization gate for AI research
+or Evidence Event intake.
+
+Its outputs may contribute research leads, criticism, alternative
+readings, and uncertainty. Agent agreement is not independent
+corroboration and does not establish historical truth.
+
+AI-generated source observations may enter the Evidence Event ledger
+under Sections 4 and 19 without prior human authorization.
 
 ---
 
-## 25. Human Review Boundary
+## 25. Later Human Verification Boundary
 
-The bridge does not replace the human editor.
+Human verification is optional and separate from AI Evidence Event
+admission. It is not a prerequisite for ordinary research, source
+inspection, or AI-attributed Evidence Event intake.
 
-Human review establishes the source-level authorization required for
-intake.
+When human verification occurs, it must be recorded as a distinct,
+attributed verification activity. It must not rewrite the original AI
+actor, timestamp, transcription, observation, or provenance.
 
-The human reviewer should be able to identify:
+A human verifier may document:
 
 - what source was inspected
 - what image/page was inspected
-- what literal observation was verified
-- what transcription was checked
+- what literal observation was independently checked
+- what transcription was checked or corrected
 - what remains uncertain
 - what contradictions remain
 - what source identity was confirmed
 
-The bridge records that authorized documentary layer.
-
-It does not reinterpret the reviewer's historical conclusions.
+The archive must preserve both the original AI research record and
+the later verification record. Neither agent agreement nor the mere
+existence of a human review record automatically establishes a claim,
+relationship, historical status, or publication permission.
 
 ---
 
@@ -715,7 +749,8 @@ The following remain intentionally unresolved:
 1. Exact Evidence Event lineage field.
 2. Exact transcription-provenance schema.
 3. Whether source checksums are mandatory or conditional.
-4. How human authorization is represented structurally.
+4. How later human verification is represented structurally without
+   rewriting the original AI research provenance.
 5. How candidate version changes affect idempotency.
 6. Whether multiple literal observations from one candidate become one or
    multiple Evidence Events.
