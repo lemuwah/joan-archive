@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import json
 import re
 import sys
@@ -140,6 +141,33 @@ def validate(value, schema: dict, path: str = "record") -> list[str]:
     return errors
 
 
+def validate_actor_authority(record: dict, kind: str) -> list[str]:
+    """Prevent AI and SYSTEM actors from assigning human verification status."""
+    if not isinstance(record, dict):
+        return []
+
+    provenance = record.get("provenance")
+    if not isinstance(provenance, dict):
+        # Schema validation separately rejects malformed provenance.
+        return []
+
+    if provenance.get("actor_type") not in {"AI", "SYSTEM"}:
+        return []
+
+    errors = []
+    if kind == "evidence" and record.get("source_status") == "PRIMARY_VERIFIED":
+        errors.append("record: AI/SYSTEM actors cannot assign PRIMARY_VERIFIED")
+
+    if kind == "claim":
+        if record.get("status") == "VERIFIED":
+            errors.append("record: AI/SYSTEM actors cannot assign claim status VERIFIED")
+        if record.get("source_status") == "PRIMARY_VERIFIED":
+            errors.append("record: AI/SYSTEM actors cannot assign PRIMARY_VERIFIED")
+
+    return errors
+
+
+
 def existing_ids(path: Path, id_field: str) -> set[str]:
     ids: set[str] = set()
 
@@ -172,6 +200,7 @@ def existing_ids(path: Path, id_field: str) -> set[str]:
     return ids
 
 
+
 def append_record(
     kind: str,
     record: dict,
@@ -187,7 +216,7 @@ def append_record(
     id_field = ID_FIELDS[kind]
 
     errors = validate(record, schema)
-
+    errors.extend(validate_actor_authority(record, kind))
     if not isinstance(record, dict):
         errors.append("record: expected object")
 
@@ -205,24 +234,30 @@ def append_record(
             "REFUSING TO APPEND: " + "; ".join(errors)
         )
 
-    ids = existing_ids(target_ledger, id_field)
-
-    if event_id in ids:
-        raise ValueError(
-            f"REFUSING TO APPEND: duplicate {id_field} {event_id}"
-        )
-
     target_ledger.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = target_ledger.with_name(target_ledger.name + ".lock")
 
-    with target_ledger.open("a", encoding="utf-8") as handle:
-        handle.write(
-            json.dumps(
-                record,
-                ensure_ascii=False,
-                sort_keys=True,
-            )
-        )
-        handle.write("\n")
+    with lock_path.open("a", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+        try:
+            ids = existing_ids(target_ledger, id_field)
+
+            if event_id in ids:
+                raise ValueError(
+                    f"REFUSING TO APPEND: duplicate {id_field} {event_id}"
+                )
+
+            with target_ledger.open("a", encoding="utf-8") as handle:
+                handle.write(
+                    json.dumps(
+                        record,
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    )
+                )
+                handle.write("\n")
+        finally:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
 
 
 def main() -> int:
@@ -268,7 +303,7 @@ def main() -> int:
         try:
             schema = load_schema(kind)
             errors = validate(record, schema)
-
+            errors.extend(validate_actor_authority(record, kind))
             if not isinstance(record, dict):
                 errors.append("record: expected object")
 
