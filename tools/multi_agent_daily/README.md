@@ -1,42 +1,47 @@
-# Daily Four-Agent Review
+# Daily Discovery and Four-Role Review
 
-`orchestrate.py` is the discovery-report stage of the daily research workflow. It consumes the dated JSONL output from `tools/daily_research/sweep.py`. Completed findings use `tools/findings_pipeline/route_findings.py` for the ordered queue below.
+`orchestrate.py` is the discovery-report stage of the daily research workflow. It
+consumes the dated JSONL output from `tools/daily_research/sweep.py`.
+Completed findings use `tools/findings_pipeline/route_findings.py` for the
+separate ordered findings process below.
 
-The canonical findings order is **Archivist -> Hostile Review -> Synthesizer -> Explorer**.
+## Four-role discovery reports
 
-- `Archivist` — queues stable identifiers, page/image anchors, and deduplication checks.
-- `Hostile Review` — attacks identity, date, OCR, circular-citation, and access assumptions.
-- `Synthesizer` — groups results into bounded lead proposals; it does not create facts.
-- `Explorer` — follows each finding with sideways context and new places to search.
+The orchestrator generates four role reports in this operational order:
 
-After those role passes, the runner applies the same four layers to every origin model A–H:
+1. **Explorer** — carries discovery leads forward and identifies sideways context.
+2. **Archivist** — checks stable identifiers, page/image anchors, and deduplication.
+3. **Hostile Review** — challenges identity, date, OCR, circular-citation, and access assumptions.
+4. **Synthesizer** — groups results into bounded lead proposals; it does not create facts.
 
-1. **Document pass** — inspect the original page/image and record exact anchors and wording.
-2. **Historian context pass** — explain the period, parties, jurisdiction, status language,
-	and comparable records without turning context into identity proof.
-3. **Hostile facts-only pass** — test identity, date, place, status, and citation independence.
-4. **Continuing conflict/context pass** — preserve contradictions, competing Johns, missing
-	jurisdictions, Indigenous/non-English context, and the strongest alternative explanation.
+The separate completed-findings process uses this canonical order:
+**Archivist -> Hostile Review -> Synthesizer -> Explorer**.
 
-Model G remains an eliminated citation-contamination audit unless a primary source genuinely
-overturns its chronology. It is included so the daily process can detect reintroduced La Mance
-claims without silently treating that model as live.
+The former A–H origin-model profile pass is retired. New runs do not load
+`model_profiles.json` or generate model-specific reports. The profile file and
+previously generated reports are retained as historical artifacts; their presence
+does not make those profiles active research directions.
 
 ## Outputs
 
-- Dated reports: `research_queue/agent_runs/YYYY-MM-DD/`
+- Dated role reports: `research_queue/agent_runs/YYYY-MM-DD/`
 - Replaceable role logic snapshots: `agents/*/daily_logic.md`
-- Replaceable model logic snapshots: `agents/models/model_[a-h]_daily_logic.md`
 - Run summary: `research_queue/agent_runs/YYYY-MM-DD/run_summary.json`
+- Deferred leads: `research_queue/agent_runs/YYYY-MM-DD/deferred_leads.json`
 
-The static `agents/*/README.md` files are role contracts. They are intentionally not rewritten by findings: allowing findings to rewrite the instructions that govern their own review would contaminate the control layer. `daily_logic.md` is the transparent, replaceable findings-based update that the next run can read.
+The static `agents/*/README.md` files are role contracts. Findings do not rewrite
+the instructions that govern their own review. `daily_logic.md` is the
+transparent, replaceable findings-based update that the next run can read.
 
 ## Safety rules
 
 - The input sweep is discovery, not verification.
-- Agent agreement is not corroboration.
+- Agent agreement is not independent corroboration.
 - Search metadata, OCR, and snippets are not quotations.
-- Reports remain `PENDING_HUMAN_REVIEW`.
-- A human must inspect the original document before updating `evidence/`, `people/`, or public pages.
+- Discovery reports propose leads; they do not establish historical facts.
+- Original-source inspection and the archive's evidence controls govern whether
+  a record can support an evidence claim.
+- This reporting workflow does not itself approve evidence or publish pages.
 
-The GitHub workflow runs the sweep and this orchestrator daily, then opens a PR containing the reports and logic snapshots. It never auto-merges.
+The GitHub workflow runs the sweep and orchestrator daily, then opens a PR
+containing the outputs. It never auto-merges.

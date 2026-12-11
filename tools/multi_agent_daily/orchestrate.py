@@ -27,7 +27,6 @@ from search_targets import add_target
 
 DEFAULT_SWEEP = ROOT / "research_queue" / "daily_sweep"
 DEFAULT_OUTPUT = ROOT / "research_queue" / "agent_runs"
-MODEL_PROFILES = Path(__file__).with_name("model_profiles.json")
 ROLE_DIRS = {
     "explorer": ROOT / "agents" / "Explorer",
     "archivist": ROOT / "agents" / "Archivist",
@@ -307,20 +306,6 @@ def allocate_fair_leads(
 
     return selected, deferred
 
-def model_leads(profile: dict, leads: list[dict]) -> list[dict]:
-    """Select result-metadata vocabulary matches, not source-relevance claims."""
-    terms = [term.lower() for term in profile["search_terms"]]
-    matching = []
-    for lead in leads:
-        result_text = json.dumps(
-            lead.get("result", {}),
-            ensure_ascii=True,
-        ).lower()
-        if any(term in result_text for term in terms):
-            matching.append(lead)
-    return matching
-
-
 def lead_provenance_lines(lead: dict) -> list[str]:
     """Render discovery provenance separately from unassessed result relevance."""
     result = lead.get("result") or {}
@@ -345,54 +330,6 @@ def lead_provenance_lines(lead: dict) -> list[str]:
         "  - Discovery provenance does not establish that the result concerns "
         "the originating person or discovery subject.",
     ]
-
-
-def write_model_report(model_id: str, profile: dict, date: str, leads: list[dict], output_dir: Path, role_output: Path) -> Path:
-    output_dir.mkdir(parents=True, exist_ok=True)
-    path = output_dir / f"model_{model_id.lower()}.md"
-    lines = [
-        f"# Model {model_id} Agent — {profile['name']} — {date}",
-        "",
-        f"**Status:** {profile['status']}",
-        "**Evidence state:** AI-assisted working report; all leads are `LAWS_FILTERED`. Periodic human review applies.",
-        "",
-        "## 1. Document pass",
-        "Read the original page/image before treating any catalog result as evidence. Record repository, stable identifier, page/leaf, access date, and exact wording.",
-        "",
-        "## 2. Historian context pass",
-        f"**Repositories and record families:** {', '.join(profile['repositories'])}.",
-        f"**What could confirm this model:** {profile['confirm']}",
-        f"**Context caution:** {profile['caution']}",
-        "",
-        "## 3. Hostile facts-only pass",
-        f"**What could disconfirm this model:** {profile['disconfirm']}",
-        "Test identity, date, place, status wording, and citation independence separately. Do not infer a result from silence.",
-        "",
-        "## 4. Continuing conflict/context layer",
-        "Record parties, witnesses, jurisdiction, legal setting, Indigenous and non-English context, competing Johns, and every unresolved contradiction. Preserve the strongest alternative explanation.",
-        "",
-        f"## Returned-result vocabulary matches ({len(leads)})",
-        "",
-        "These are vocabulary matches in returned-result metadata only. "
-        "They are not verified source relevance, identity links, or evidence "
-        "for this model. Every result remains unassessed until inspected.",
-        "",
-    ]
-    if leads:
-        for lead in leads[:100]:
-            lines.append(f"- **{lead.get('person_name') or 'Originating profile not recorded'}**")
-            lines.extend(lead_provenance_lines(lead))
-    else:
-        lines.append(
-            "- No returned-result metadata matched this model's search "
-            "vocabulary in this run. This is not evidence against the model."
-        )
-    content = "\n".join(lines) + "\n"
-    path.write_text(content)
-    model_path = role_output / "agents" / "models" / f"model_{model_id.lower()}_daily_logic.md"
-    model_path.parent.mkdir(parents=True, exist_ok=True)
-    model_path.write_text(content)
-    return path
 
 
 def write_logic(
@@ -810,13 +747,6 @@ def run(
         json.dumps(deferred_leads, indent=2) + "\n"
     )
 
-    profiles = json.loads(MODEL_PROFILES.read_text())["models"]
-    model_counts = {}
-    for model_id, profile in profiles.items():
-        matching = model_leads(profile, leads)
-        model_counts[model_id] = len(matching)
-        generated.append(write_model_report(model_id, profile, date, matching, output_dir / "models", role_output))
-
     try:
         input_name = str(sweep_path.relative_to(ROOT))
     except ValueError:
@@ -828,12 +758,11 @@ def run(
         "unique_catalog_leads": len(leads),
         "statuses": dict(Counter(record.get("status") for record in records)),
         "roles": [path.stem for path in generated],
-        "model_result_vocabulary_matches": model_counts,
         "search_targets_generated": len(search_targets),
         "leads_deferred": len(deferred_leads),
         "deferred_leads_artifact": str(deferred_path.relative_to(output_dir)),
         "status": "LAWS_FILTERED",
-        "note": "Reports generate leads and review logic only, filtered through the Multi Agent Laws. They do not update facts or role READMEs. Periodic human review applies.",
+        "note": "Reports generate leads and review logic only, filtered through the Multi Agent Laws. They do not establish facts, update evidence records, rewrite role contracts, or publish pages.",
     }
     (output_dir / "run_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return output_dir

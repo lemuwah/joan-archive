@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Regression tests for discovery provenance and model-report attribution."""
+"""Regression tests for discovery provenance in role reports."""
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 ORCHESTRATOR_DIR = ROOT / "tools" / "multi_agent_daily"
@@ -24,47 +24,18 @@ def make_associate_lead() -> dict:
         "discovery_status": "EXPLICIT",
         "relationship_context": "",
         "lens": "irish_scottish_migration",
-        "query": (
-            '"Richard Smith" ("Irish" OR "Ireland" OR "Ulster" '
-            'OR "Scotland" OR "Scottish" OR "Donegal" OR "servant")'
-        ),
+        "query": '"Richard Smith" ("Irish" OR "Ireland" OR "Ulster")',
         "result": {
             "title": "Unrelated catalog item about a seventeenth-century bishop",
             "record_id": "SYNTHETIC-001",
             "url": "https://example.invalid/SYNTHETIC-001",
-            "description": "A catalog description with no model search terms.",
+            "description": "A catalog description with no assessed relevance.",
         },
     }
 
 
-def test_query_and_originating_lens_do_not_create_model_match() -> None:
-    lead = make_associate_lead()
-    profile = {
-        "search_terms": ["Irish", "Ireland", "Ulster", "Donegal", "servant"],
-    }
-
-    matching = orchestrate.model_leads(profile, [lead])
-
-    assert lead not in matching, (
-        "A model must not select a lead merely because its originating "
-        "query or lens contains the model's search vocabulary."
-    )
-
-    result_match = make_associate_lead()
-    result_match["result"]["description"] = (
-        "A catalog description explicitly mentioning Irish records."
-    )
-    matching = orchestrate.model_leads(profile, [result_match])
-
-    assert result_match in matching, (
-        "Vocabulary in returned-result metadata should still surface "
-        "a lead for inspection; it must not establish source relevance."
-    )
-
-
 def test_role_report_preserves_discovery_provenance(tmp_path: Path) -> None:
     lead = make_associate_lead()
-
     report_dir = tmp_path / "reports"
     report_dir.mkdir(parents=True, exist_ok=True)
 
@@ -77,9 +48,7 @@ def test_role_report_preserves_discovery_provenance(tmp_path: Path) -> None:
         role_output=tmp_path / "role-output",
     )
 
-    report = (report_dir / "explorer.md").read_text(
-        encoding="utf-8"
-    )
+    report = (report_dir / "explorer.md").read_text(encoding="utf-8")
 
     for value in (
         'John Nawham ("Stonewall John")',
@@ -87,53 +56,14 @@ def test_role_report_preserves_discovery_provenance(tmp_path: Path) -> None:
         "Documented associates",
         "EXPLICIT",
         "not assessed",
+        "relationship context: not recorded",
+        "Unrelated catalog item",
+        "https://example.invalid/SYNTHETIC-001",
     ):
         assert value.lower() in report.lower(), (
             f"Role report must preserve or explicitly qualify {value!r}"
         )
 
-    assert "relationship context: not recorded" in report.lower(), (
-        "Missing relationship context must not be invented."
+    assert "does not establish" in report.lower(), (
+        "The report must distinguish discovery provenance from evidence."
     )
-
-
-def test_model_report_distinguishes_vocabulary_from_relevance(
-    tmp_path: Path,
-) -> None:
-    lead = make_associate_lead()
-    lead["result"]["title"] = "Ireland: a synthetic catalog title"
-
-    profile = {
-        "name": "Synthetic model",
-        "status": "OPEN",
-        "repositories": ["Synthetic repository"],
-        "confirm": "A primary record establishes the identity.",
-        "disconfirm": "A primary record establishes a different identity.",
-        "caution": "Search vocabulary is not evidence.",
-    }
-
-    report_path = orchestrate.write_model_report(
-        model_id="TEST",
-        profile=profile,
-        date="2099-01-01",
-        leads=[lead],
-        output_dir=tmp_path / "models",
-        role_output=tmp_path / "role-output",
-    )
-
-    report = report_path.read_text(encoding="utf-8")
-
-    assert "vocabulary" in report.lower()
-    assert "relevance: not assessed" in report.lower()
-    assert "Richard Smith" in report
-    assert "Documented associates" in report
-    assert "relationship context: not recorded" in report.lower()
-
-
-if __name__ == "__main__":
-    test_query_and_originating_lens_do_not_create_model_match()
-    with __import__("tempfile").TemporaryDirectory() as directory:
-        test_role_report_preserves_discovery_provenance(Path(directory))
-    with __import__("tempfile").TemporaryDirectory() as directory:
-        test_model_report_distinguishes_vocabulary_from_relevance(Path(directory))
-    print("ORCHESTRATOR DISCOVERY ATTRIBUTION REGRESSION TESTS: PASS")
