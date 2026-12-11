@@ -2,6 +2,7 @@
 """Regression tests for the append-only correction event ledger."""
 
 import json
+import multiprocessing
 import sys
 import tempfile
 from pathlib import Path
@@ -46,6 +47,64 @@ def expect_rejected(record, ledger, label):
 
     after = ledger.read_bytes() if ledger.exists() else None
     assert after == before, f"{label}: rejected append changed the ledger"
+
+
+
+def _concurrent_append_worker(ledger_path, barrier, results):
+    """Attempt the same synthetic append from an independent process."""
+    try:
+        barrier.wait(timeout=10)
+        append_event.append_record(
+            "correction",
+            correction(),
+            ledger=Path(ledger_path),
+        )
+        results.put("appended")
+    except ValueError as exc:
+        if str(exc).startswith(
+            "REFUSING TO APPEND: duplicate correction_id "
+        ):
+            results.put("duplicate")
+        else:
+            results.put(f"unexpected rejection: {exc}")
+    except Exception as exc:
+        results.put(f"unexpected error: {type(exc).__name__}: {exc}")
+
+
+def test_concurrent_duplicate_appends_are_serialized():
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = Path(tmp) / "corrections.jsonl"
+        context = multiprocessing.get_context("fork")
+        barrier = context.Barrier(2)
+        results = context.Queue()
+
+        processes = [
+            context.Process(
+                target=_concurrent_append_worker,
+                args=(str(ledger), barrier, results),
+            )
+            for _ in range(2)
+        ]
+
+        for process in processes:
+            process.start()
+
+        for process in processes:
+            process.join(timeout=15)
+
+        for process in processes:
+            assert not process.is_alive(), "Append worker timed out"
+            assert process.exitcode == 0, "Append worker failed"
+
+        outcomes = [results.get(timeout=5) for _ in processes]
+        assert sorted(outcomes) == ["appended", "duplicate"], outcomes
+
+        lines = ledger.read_text(encoding="utf-8").splitlines()
+        assert len(lines) == 1, "Concurrent append created duplicate records"
+        assert json.loads(lines[0]) == correction()
+
+        results.close()
+        results.join_thread()
 
 
 def test_valid_correction_appends_only_to_temporary_ledger():
@@ -133,6 +192,7 @@ def main():
         test_unknown_field_is_rejected_without_writing,
         test_unresolved_correction_needs_no_replacement_wording,
         test_duplicate_id_is_rejected_without_changing_history,
+        test_concurrent_duplicate_appends_are_serialized,
         test_appending_preserves_existing_history_byte_for_byte,
     ]
 
