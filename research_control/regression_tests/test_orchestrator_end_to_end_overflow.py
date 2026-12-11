@@ -452,3 +452,45 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def test_generator_returns_explicit_target_source_provenance(tmp_path: Path) -> None:
+    """Pair each generated target with the exact discovery artifact reference."""
+    target_file = tmp_path / "targets.yml"
+    event_file = tmp_path / "events.jsonl"
+    target_file.write_text("targets: []\n", encoding="utf-8")
+    event_file.write_text("", encoding="utf-8")
+
+    source_reference = {
+        "source_kind": "EXECUTOR_RESULT_ARTIFACT",
+        "artifact_path": "research_queue/search_results/synthetic.json",
+        "artifact_sha256": "b" * 64,
+        "source_name": "internet_archive",
+        "result_index": 3,
+        "execution_event_id": "EVT-SYNTHETIC-EXECUTION",
+    }
+
+    result = orchestrate.generate_search_targets(
+        leads=[{
+            "person_name": "Synthetic Person",
+            "lens": "synthetic_lens",
+            "query": "synthetic query",
+            "source_reference": source_reference,
+            "result": {
+                "title": "Synthetic source",
+                "record_id": "SYNTHETIC-003",
+                "url": "https://example.invalid/synthetic-003",
+            },
+        }],
+        origin_event="EVT-SYNTHETIC-EXECUTION",
+        laws=["Synthetic test law"],
+        target_file=target_file,
+        event_file=event_file,
+    )
+
+    assert len(result["generated"]) == 1
+    assert len(result["deferred"]) == 0
+    assert result["generated_provenance"] == [{
+        "target_id": result["generated"][0]["target_id"],
+        "source_reference": source_reference,
+    }]

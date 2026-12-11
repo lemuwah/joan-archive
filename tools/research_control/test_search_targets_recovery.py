@@ -251,3 +251,37 @@ def test_truncated_final_event_line_blocks_target_without_changing_history(
 
     assert event_file.read_bytes() == ledger_bytes
     assert not target_file.exists()
+
+def test_reused_target_returns_canonical_original_record(tmp_path):
+    target_file = tmp_path / "SEARCH_TARGETS.yml"
+    event_file = tmp_path / "events.jsonl"
+
+    original = search_targets.add_target(
+        question="Inspect a reused synthetic target",
+        reason="First discovery.",
+        origin_event="EVT-original-origin",
+        source_identifier="test_catalog:canonical-reuse",
+        target_file=target_file,
+        event_file=event_file,
+    )
+
+    original_event_bytes = event_file.read_bytes()
+
+    reused = search_targets.add_target(
+        question="Inspect a reused synthetic target",
+        reason="Later discovery.",
+        origin_event="EVT-later-discovery",
+        source_identifier="test_catalog:canonical-reuse",
+        target_file=target_file,
+        event_file=event_file,
+    )
+
+    stored_targets = (
+        yaml.safe_load(target_file.read_text(encoding="utf-8")) or {}
+    ).get("targets", [])
+
+    assert original["target_id"] == reused["target_id"]
+    assert reused["origin_event"] == "EVT-original-origin"
+    assert stored_targets[0]["origin_event"] == "EVT-original-origin"
+    assert event_file.read_bytes() == original_event_bytes
+    assert len(read_events(event_file)) == 1

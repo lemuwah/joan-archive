@@ -128,26 +128,13 @@ targets:
         def fake_loc(session, query, rows):
             return []
 
-        def fake_record_event(**kwargs):
-            event = {
-                "event_id": "EVT-EXEC-ARRIVAL-001",
-                "timestamp": "2026-09-19T14:00:00+00:00",
-                **kwargs,
-            }
-
-            event_file.parent.mkdir(parents=True, exist_ok=True)
-            with event_file.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(event) + "\n")
-
-            return event
-
         original_ia = executor.ia_search
         original_loc = executor.loc_search
         original_target_file = executor.TARGET_FILE
         original_result_dir = executor.RESULT_DIR
-        original_record_event = executor.record_event
         original_arrival_ledger = record_search_arrivals.SEARCH_LEDGER
-        original_artifact_ledger = executor.ARTIFACT_LEDGER
+        original_artifact_ledger = record_found_artifacts.ARTIFACT_LEDGER
+        original_event_file = executor.EVENT_FILE
         original_argv = sys.argv
 
         try:
@@ -155,9 +142,9 @@ targets:
             executor.loc_search = fake_loc
             executor.TARGET_FILE = targets_file
             executor.RESULT_DIR = result_dir
-            executor.record_event = fake_record_event
+            executor.EVENT_FILE = event_file
             record_search_arrivals.SEARCH_LEDGER = search_ledger
-            executor.ARTIFACT_LEDGER = artifact_ledger
+            record_found_artifacts.ARTIFACT_LEDGER = artifact_ledger
 
             sys.argv = [
                 "execute_search_targets.py",
@@ -174,9 +161,9 @@ targets:
             executor.loc_search = original_loc
             executor.TARGET_FILE = original_target_file
             executor.RESULT_DIR = original_result_dir
-            executor.record_event = original_record_event
+            executor.EVENT_FILE = original_event_file
             record_search_arrivals.SEARCH_LEDGER = original_arrival_ledger
-            executor.ARTIFACT_LEDGER = original_artifact_ledger
+            record_found_artifacts.ARTIFACT_LEDGER = original_artifact_ledger
             sys.argv = original_argv
 
         # ------------------------------------------------------------
@@ -202,11 +189,15 @@ targets:
         # ------------------------------------------------------------
         # B. Execution event exists and is attached to artifact.
         # ------------------------------------------------------------
-        assert result["event_id"] == "EVT-EXEC-ARRIVAL-001"
-
         events = read_jsonl(event_file)
-        assert len(events) == 1
-        assert events[0]["action"] == "SEARCH_TARGET_EXECUTED"
+        execution_events = [
+            event for event in events
+            if event.get("action") == "SEARCH_TARGET_EXECUTED"
+            and event.get("target") == "ST-EXEC-ARRIVAL"
+        ]
+        assert len(execution_events) == 1
+        execution_event = execution_events[0]
+        assert result["event_id"] == execution_event["event_id"]
 
         print("PASS: SEARCH_TARGET_EXECUTED event is attached")
 
@@ -253,7 +244,7 @@ targets:
             assert arrival["provenance"]["actor"] == "SEARCH_EXECUTOR"
             assert arrival["provenance"]["session"] == "ST-EXEC-ARRIVAL"
             assert arrival["provenance"]["execution_event_id"] == (
-                "EVT-EXEC-ARRIVAL-001"
+                execution_event["event_id"]
             )
             assert arrival["result"]["artifact_ref"] == str(result_path)
 

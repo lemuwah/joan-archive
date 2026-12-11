@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +38,7 @@ sys.path.insert(0, str(ROOT / "tools" / "research_control"))
 
 from append_event import load_schema, validate
 from record_search_arrivals import build_arrival
+import record_found_artifacts
 from record_found_artifacts import build_found_artifacts, append_unique
 
 
@@ -323,6 +325,47 @@ def main():
         assert len(records) == 1
 
     print("PASS: duplicate artifact_id is not appended")
+
+
+    # ------------------------------------------------------------
+    # K. Central-writer duplicate race and unrelated errors.
+    # ------------------------------------------------------------
+    with tempfile.TemporaryDirectory() as tmp:
+        duplicate_ledger = Path(tmp) / "duplicate-race.jsonl"
+
+        with patch.object(
+            record_found_artifacts,
+            "append_record",
+            side_effect=ValueError(
+                "REFUSING TO APPEND: duplicate artifact_id "
+                + artifacts[0]["artifact_id"]
+            ),
+        ):
+            assert append_unique(
+                artifacts[0],
+                ledger=duplicate_ledger,
+            ) is False
+
+        assert not duplicate_ledger.exists()
+
+        error_ledger = Path(tmp) / "validation-error.jsonl"
+
+        with patch.object(
+            record_found_artifacts,
+            "append_record",
+            side_effect=ValueError("REFUSING TO APPEND: invalid schema"),
+        ):
+            try:
+                append_unique(artifacts[0], ledger=error_ledger)
+            except ValueError as exc:
+                assert "invalid schema" in str(exc)
+            else:
+                raise AssertionError(
+                    "Unrelated validation error was swallowed"
+                )
+
+    print("PASS: concurrent duplicate rejection is treated as already recorded")
+    print("PASS: unrelated artifact validation errors still propagate")
 
     print("\n[PASS] SEARCH ARRIVAL -> FOUND ARTIFACT BRIDGE CONTRACT")
 

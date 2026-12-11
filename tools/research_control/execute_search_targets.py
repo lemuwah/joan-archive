@@ -293,7 +293,7 @@ def main() -> None:
 
     selected = [
         target for target in targets
-        if target.get("status") == "READY"
+        if target.get("status") in {"READY_SHADOW", "READY"}
         and (not args.target or target.get("target_id") == args.target)
     ]
 

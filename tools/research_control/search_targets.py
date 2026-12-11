@@ -102,12 +102,15 @@ def add_target(question, reason, origin_event="", target_type="DOCUMENT", person
 
     data.setdefault("targets", [])
 
-    target_exists = any(
-        x.get("target_id") == target["target_id"]
-        for x in data["targets"]
+    existing_target = next(
+        (
+            item for item in data["targets"]
+            if item.get("target_id") == target["target_id"]
+        ),
+        None,
     )
 
-    if not target_exists:
+    if existing_target is None:
         data["targets"].append(target)
 
         target_event = {
@@ -128,7 +131,7 @@ def add_target(question, reason, origin_event="", target_type="DOCUMENT", person
             "result": target["question"],
             "status": target["status"],
             "contradiction": target["disproof_record"],
-            "next_action": "Execute target search when target status is promoted from READY_SHADOW.",
+            "next_action": "Target is available for Stewie to select and execute under the research authority contract.",
             "parent_event": target["origin_event"],
             "event_class": "RESEARCH",
             "research_effect": "",
@@ -136,6 +139,10 @@ def add_target(question, reason, origin_event="", target_type="DOCUMENT", person
         event_path = Path(event_file) if event_file else EVENT_FILE
         if not _event_exists(event_path, target_event):
             record_event(**target_event, event_file=event_file)
+    else:
+        # Reuse the canonical registry record. The candidate's origin_event
+        # describes this attempted discovery, not the target's original origin.
+        target = existing_target
 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
@@ -160,7 +167,7 @@ def mark_target_executed(target_id, target_file=None):
 
         current_status = target.get("status")
 
-        if current_status != "READY":
+        if current_status not in {"READY_SHADOW", "READY"}:
             raise ValueError(
                 f"TARGET_STATUS_TRANSITION_BLOCKED: "
                 f"{target_id} status={current_status}"

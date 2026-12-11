@@ -56,11 +56,11 @@ def main() -> None:
 
         original_targets_file = executor.TARGET_FILE
         original_result_dir = executor.RESULT_DIR
-        original_artifact_ledger = executor.ARTIFACT_LEDGER
+        original_artifact_ledger = artifacts.ARTIFACT_LEDGER
         original_arrival_ledger = record_search_arrivals.SEARCH_LEDGER
         original_ia = executor.ia_search
         original_loc = executor.loc_search
-        original_record_event = executor.record_event
+        original_event_file = executor.EVENT_FILE
         original_argv = sys.argv
 
         target = {
@@ -124,23 +124,17 @@ def main() -> None:
         def fake_loc(session, query, rows):
             return []
 
-        # Keep the existing synthetic event identity deterministic.
-        def fake_record_event(**kwargs):
-            return {
-                "event_id": "EVT-EXEC-ARTIFACT-001",
-            }
-
         # Execute the real production orchestration with every patched
         # global protected by one restoration boundary.
         try:
             executor.TARGET_FILE = target_file
             executor.RESULT_DIR = result_dir
-            executor.ARTIFACT_LEDGER = artifact_ledger
+            executor.EVENT_FILE = event_ledger
+            artifacts.ARTIFACT_LEDGER = artifact_ledger
             record_search_arrivals.SEARCH_LEDGER = arrival_ledger
 
             executor.ia_search = fake_ia
             executor.loc_search = fake_loc
-            executor.record_event = fake_record_event
 
             sys.argv = [
                 "execute_search_targets.py",
@@ -158,12 +152,12 @@ def main() -> None:
         finally:
             executor.TARGET_FILE = original_targets_file
             executor.RESULT_DIR = original_result_dir
-            executor.ARTIFACT_LEDGER = original_artifact_ledger
+            artifacts.ARTIFACT_LEDGER = original_artifact_ledger
             record_search_arrivals.SEARCH_LEDGER = original_arrival_ledger
 
             executor.ia_search = original_ia
             executor.loc_search = original_loc
-            executor.record_event = original_record_event
+            executor.EVENT_FILE = original_event_file
 
             sys.argv = original_argv
 
@@ -251,8 +245,20 @@ def main() -> None:
 
         assert artifact["search_ref"]["search_id"] == ia_arrival["search_id"]
         assert artifact["search_ref"]["target_id"] == "ST-EXEC-ARTIFACT"
+        all_events = [
+            json.loads(line)
+            for line in event_ledger.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        execution_events = [
+            event for event in all_events
+            if event.get("action") == "SEARCH_TARGET_EXECUTED"
+            and event.get("target") == "ST-EXEC-ARTIFACT"
+        ]
+        assert len(execution_events) == 1
+        execution_event = execution_events[0]
         assert artifact["search_ref"]["execution_event_id"] == (
-            "EVT-EXEC-ARTIFACT-001"
+            execution_event["event_id"]
         )
         print("PASS: persisted artifact preserves complete search provenance")
 

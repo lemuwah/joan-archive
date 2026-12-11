@@ -202,11 +202,18 @@ def append_unique(
             if existing.get("artifact_id") == record.get("artifact_id"):
                 return False
 
-    append_record(
-        "artifact",
-        record,
-        ledger=target_ledger,
-    )
+    try:
+        append_record(
+            "artifact",
+            record,
+            ledger=target_ledger,
+        )
+    except ValueError as exc:
+        if str(exc).startswith(
+            "REFUSING TO APPEND: duplicate artifact_id "
+        ):
+            return False
+        raise
 
     return True
 
