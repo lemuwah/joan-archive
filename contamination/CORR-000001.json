@@ -1,0 +1,27 @@
+{
+  "correction_id": "CORR-000001",
+  "timestamp": "2026-11-21T01:42:07Z",
+  "correction_type": "STATUS_REVISION",
+  "target_refs": [
+    "ARTIFACT-456481"
+  ],
+  "prior_record_refs": [
+    "research_control/found_artifacts.jsonl"
+  ],
+  "prior_wording": "Active found-artifact entry.",
+  "corrected_wording": "Withdrawn from active found-artifact use. Retained in the historical audit trail as a test-fixture-matched operational artifact. No historical evidentiary value has been established.",
+  "reason": "The artifact identifier and associated search, target, event, and record identifiers match the preserved partial-results regression-test fixture. This is strong evidence of a test-related origin, but does not establish which process or execution wrote the operational row.",
+  "evidence_refs": [
+    "contamination/operational_test_artifacts.md",
+    "sha256:4284e65bf0b35e3105a8d0535f7ffec9d664a444c02252862e24b354dff8dba2"
+  ],
+  "disposition": "WITHDRAWN",
+  "uncertainty": "The exact process responsible for writing the row remains unidentified. No historical source has been established from this artifact.",
+  "next_test": "If the original search execution or source response is recovered, inspect it independently. Do not reinstate this artifact without source-level verification.",
+  "provenance": {
+    "actor_type": "HUMAN",
+    "actor": "repository maintainer",
+    "platform": "joan-archive",
+    "recorded_at": "2026-11-21T01:42:07Z"
+  }
+}

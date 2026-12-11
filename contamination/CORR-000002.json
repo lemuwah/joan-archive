@@ -1,0 +1,27 @@
+{
+  "correction_id": "CORR-000002",
+  "timestamp": "2026-11-21T01:53:39Z",
+  "correction_type": "STATUS_REVISION",
+  "target_refs": ["ARTIFACT-603183"],
+  "prior_record_refs": ["research_control/found_artifacts.jsonl"],
+  "prior_wording": "Active found-artifact entry.",
+  "corrected_wording": "Withdrawn from active found-artifact use. Retained in the historical audit trail as a test-fixture-matched operational artifact. No historical evidentiary value has been established.",
+  "reason": "The artifact ID, search ID, target ID, execution event ID, record ID, and title exactly match the deterministic output of the September 25 synthetic arrival regression fixture. The original test did not redirect the Found Artifact writer, while the executor called that writer for located results and its default destination was the production ledger. This establishes a strong test-fixture match and a concrete isolation defect, but not the exact process invocation that wrote the row.",
+  "evidence_refs": [
+    "contamination/operational_test_artifacts.md",
+    "research_control/regression_tests/test_search_executor_arrival_integration.py",
+    "tools/research_control/record_found_artifacts.py",
+    "tools/research_control/record_search_arrivals.py",
+    "tools/research_control/execute_search_targets.py",
+    "sha256:19e0b28367765d8aa5146cb77d3a33921bfb945b7a2d6de27f3631b6c92632f3"
+  ],
+  "disposition": "WITHDRAWN",
+  "uncertainty": "The exact process invocation remains unidentified. No particular CI run has been established as the writer. No independent historical source retrieval has been established.",
+  "next_test": "If CI execution logs or the original executor invocation are recovered, inspect them independently. If an independent source response is recovered, verify it at source level. Do not reinstate this artifact without source-level verification.",
+  "provenance": {
+    "actor_type": "HUMAN",
+    "actor": "repository maintainer",
+    "platform": "joan-archive",
+    "recorded_at": "2026-11-21T01:53:39Z"
+  }
+}
