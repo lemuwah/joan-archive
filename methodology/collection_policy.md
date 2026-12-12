@@ -11,7 +11,7 @@
 > **If a record says Greene (in any spelling) and was created 1600–1750, we want to see it. No matter where it is from.**
 
 - **Scope:** any record, any repository, any geography, any language, dated 1600–1750, naming **Greene / Green / Grene / Greane / Groon / Groen / Creene / Creen / Greeu / Greeue** or any variant listed in [name_variant_registry.md](name_variant_registry.md).
-- **Capture ≠ claim.** A capture is a *lead*, not evidence about Joan or our John. Every capture enters as a dated lead card tagged with its provenance level (📔 📚 🌐 ⚠️) and `PENDING_HUMAN_REVIEW`.
+- **Capture ≠ claim.** A capture is a *lead*, not evidence about Joan or our John. Every capture enters as a dated lead card tagged with its provenance level (📔 📚 🌐 ⚠️) and `UNRESOLVED`.
 - **No pre-filtering by plausibility.** A Greene in Barbados shipping records in 1661 or a Greene in a New Amsterdam court minute in 1649 gets captured and filed, not judged at the door. Relevance is decided *after* filing, in hostile review, with the reason recorded either way.
 - **Discard only with a reason.** A lead may be closed only by a scoped negative or a documented elimination — never by vibe. Closed leads stay in the record so the next agent does not re-chase them.
 - **Date rationale:** 1600 opens the net before any plausible birth year of Joan's parents' generation; 1750 closes it after the death of the last person who could have known her. Adjust only by owner decision.
