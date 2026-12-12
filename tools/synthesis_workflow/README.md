@@ -20,12 +20,18 @@ source. If a page changes, its new hash creates a new observation while the old
 snapshot remains in the record. A human may later link an observation to a
 source-backed claim through the normal evidence pipeline.
 
-## Review boundary
+## Reconciliation boundary
 
-Every proposal starts as `PENDING_HUMAN_REVIEW`, has
-`promotion_allowed: false`, and proposes only `RETAIN_AS_LEGACY_NOTE`. The
-existing candidate-source validator and human review gates remain authoritative
-for source verification.
+Every new proposal starts as `UNRESOLVED`, has
+`promotion_allowed: false`, and proposes only `RETAIN_AS_LEGACY_NOTE`.
+A proposal is a reconciliation aid, not an approval gate, evidence assessment,
+or source verification. Its statements must be assessed against source-linked
+claims before any public promotion.
+
+Source verification remains subject to the normal evidence pipeline and its
+applicable safeguards. Existing `human_disposition` values in historical
+proposal records are preserved on reruns; preserving that history does not
+require new proposals to wait for a human disposition.
 
 ## Recovery and interrupted publication
 

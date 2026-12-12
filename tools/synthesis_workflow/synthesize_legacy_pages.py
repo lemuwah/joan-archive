@@ -354,13 +354,13 @@ def page_record(path: Path) -> tuple[dict, dict]:
     proposal_id = f"SYNTH-PEOPLE-{hashlib.sha256(observation_id.encode()).hexdigest()[:12]}"
     proposal = {
         "proposal_id": proposal_id,
-        "status": "PENDING_HUMAN_REVIEW",
+        "status": "UNRESOLVED",
         "proposal_type": "LEGACY_PAGE_RECONCILIATION",
         "observation_ids": [observation_id],
         "source_path": relative,
         "subject": title,
         "proposed_action": "RETAIN_AS_LEGACY_NOTE",
-        "summary": "Keep the page as historical project context; review its statements against source-linked claims before any public promotion.",
+        "summary": "Keep the page as historical project context; assess its statements against source-linked claims before any public promotion.",
         "indicators": {
             "heading_count": len(headings),
             "linked_markdown_count": len(linked_paths),
