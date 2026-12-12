@@ -1,163 +1,421 @@
 # Evidence Pipeline
 
-This is the operating contract for AI-assisted discovery of primary documents about Joan Unknown Greene and the Narragansett region.
+This document describes the AI-assisted research and evidence workflows used by
+the Joan Archive and the Joane Greene Life and Ancestral Context Quest.
 
-The pipeline separates **finding** a source from **trusting** a source. Agents may discover, extract, compare, and challenge. They may not publish a claim as verified.
+The Quest investigates Joane Greene of Quidnessett, the people, families,
+communities, places, events, and historical circumstances relevant to her
+approximate lifetime, and the user's ancestors. It does not presume Joane's
+maiden name, birthplace, parentage, identity beyond what the evidence supports,
+or a single record family or jurisdiction in which she must appear.
 
-## Flow
+The archive separates **discovery, observation, verification, interpretation,
+claim assessment, and public projection**. These activities can inform one
+another through traceable references, but they are not interchangeable stages
+in one mandatory human-gated pipeline.
 
-```text
-seed questions
-  -> research_findings intake
-  -> archivist provenance pass
-  -> hostile review
-  -> synthesizer bounded proposal
-  -> explorer sideways-context action
-  -> human decision
-    -> evidence/ and timeline update
-```
+Agents may search, inspect, transcribe, compare, interpret, challenge, and
+preserve research observations within their assigned safeguards. An AI output,
+an Evidence Event, an agent's agreement, a review recommendation, or a
+candidate's lifecycle status does not by itself establish historical truth.
 
-Every candidate starts in `PENDING_HUMAN_REVIEW`. Only a human can move it to `VERIFIED_PRIMARY`, `VERIFIED_SECONDARY`, `REJECTED`, or `SUSPENDED`.
+## Governing principles
+
+- Preserve the distinction between what a source says, what a researcher
+  observes, what someone infers, and what a claim asserts.
+- Preserve source identity, access information, extraction method, actor
+  attribution, and recoverable research lineage.
+- Preserve uncertainty, contradictions, alternative interpretations, and
+  contamination concerns. Do not smooth them into a single narrative.
+- Do not merge people or records on name similarity alone.
+- Do not treat a scoped search miss as proof that a person or record did not
+  exist.
+- Do not infer authority, identity, consent, community affiliation, or
+  historical status without evidence appropriate to that question.
+- Keep AI-generated observations visibly AI-attributed. AI agreement is not
+  independent corroboration.
+- Later verification must identify who checked what, against which source
+  component, and within what scope. It must not silently rewrite the original
+  observation.
+- Respect source-access restrictions, living-person privacy, consent
+  requirements, and Indigenous and other community authority and protocols.
+
+## Research and evidence pathways
+
+The following pathways are related but distinct. A research run may use one or
+more of them. A candidate record is useful when the candidate workflow applies;
+it is not a prerequisite for an otherwise valid AI Evidence Event.
+
+### 1. Discovery and candidate tracking
+
+Researchers and agents may discover possible sources through repository
+catalogs, search results, finding aids, references in other records, and
+sideways investigation of associated people, places, events, and institutions.
+
+Discovery records may preserve:
+
+- Search terms, dates, repositories, jurisdictions, and record types.
+- Candidate URLs and stable repository identifiers when available.
+- Retrieval dates, access notes, and checksums when a file can lawfully be
+  obtained.
+- Page, leaf, or image references.
+- Negative search results with their actual query and search scope.
+- AI outputs and proposed claims as research leads, not established facts.
+
+Candidate records are governed by the separate Candidate record contract below.
+Their lifecycle statuses and human dispositions do not control admission to the
+AI Evidence Event pathway.
+
+### 2. AI Evidence Event intake
+
+The Evidence Intake Bridge currently exists as an intake capability but is
+not yet connected to a live Stewie workflow. When a workflow is explicitly
+integrated, valid AI-attributed source observations may enter through it
+when its requirements are met.
+
+The intake must still satisfy the applicable Evidence Intake Bridge contract,
+schema, provenance requirements, source-access restrictions, and safety rules.
+The observation must be attributed to the actual actor and platform. Its
+source identity and relevant source location must be recorded sufficiently to
+recover what was examined.
+
+AI-attributed intake preserves the required AI disclaimer. An AI actor must
+not be represented as a human, and AI must not assign itself
+`PRIMARY_VERIFIED`.
+
+An Evidence Event records an attributed observation. It does not:
+
+- Establish that the observation is historically true.
+- Automatically create a claim or relationship.
+- Assign claim status or source verification status.
+- Resolve the identity of a person or merge same-name people.
+- Authorize public projection.
+
+A candidate record may be linked as lineage when one exists. Direct research
+runs and other valid workflows may supply their own recoverable lineage.
+Candidate lifecycle status alone is neither authorization for nor a
+prohibition against Evidence Event intake. Independent source identity,
+access, and safety requirements remain enforceable.
+
+### 3. Source examination, transcription, and verification
+
+Source examination should distinguish the original source from copies,
+catalog descriptions, indexes, OCR, transcriptions, and later references.
+
+A transcription or image description produced by AI is a working research aid.
+It must preserve uncertainty, illegible text, omissions, and alternatives.
+It must not be presented as a verified quotation merely because it is fluent,
+plausible, or repeated by another AI system.
+
+Keep these components distinct:
+
+- **Source access:** how the source was obtained or consulted.
+- **Extraction method:** what was done to obtain text or observations from it.
+- **Literal observation:** what the actor reports seeing or reading.
+- **Transcription:** a rendering of source text, with its own provenance.
+- **Interpretation:** what the observation may mean, including uncertainty.
+- **Verification:** a separately attributed check of a defined component against
+  a defined source.
+
+Any later human verification must be separately attributed and preserved
+append-only under the applicable verification record contract. It applies
+only to the words, image region, source identity, or other component actually
+examined. It does not automatically verify every interpretation or claim
+associated with that source.
+
+### 4. Interpretation and claim assessment
+
+Interpretations and claims must remain distinguishable from source observations.
+
+An interpretation may be recorded as unresolved, supported, or contradicted
+under its applicable contract. It may be reopened when new evidence or a
+stronger alternative requires reconsideration. Preserve the earlier
+assessment and the reason for revision.
+
+A claim must be assessed through its own evidence and relationship records.
+Evidence may directly support, provide context for, fail to establish, or
+contradict a claim. The mere existence of an Evidence Event, interpretation,
+review, or proposed claim does not promote claim status.
+
+Do not use a synthesis label or a candidate lifecycle status as a substitute
+for the archive's authoritative claim-status process. In particular, words
+such as `PROOF`, `PLAUSIBLE`, and `DISCREDITED` must not blur the distinction
+between a source observation, an interpretation, and an authorized claim
+status.
+
+### 5. Public projection
+
+Public-facing material is a separate projection of research, not an automatic
+output of discovery, intake, synthesis, or review.
+
+Public projection must follow the archive's current public-projection
+contract, evidence standards, privacy and consent safeguards, and applicable
+community-authority requirements. It must preserve uncertainty accurately
+and avoid presenting unresolved identity, relationship, motive, or event
+hypotheses as established facts.
+
+A candidate's `PENDING_HUMAN_REVIEW` status, a daily research
+`human_review_required` flag, or a legacy review label is not by itself a
+universal Evidence Event intake gate or a blanket public-projection rule.
+The separate requirements governing a particular source, claim, person, or
+publication decision still apply.
 
 ## Agent roles
 
+These roles describe research responsibilities. They are not a voting system
+or an authority hierarchy. Agreement between agents does not upgrade an
+observation or claim to verified status.
+
 ### Explorer / Collector
 
-Searches approved repositories and records candidate URLs, search terms, dates, jurisdictions, and negative results. It must never silently treat search-result snippets, OCR, or a secondary citation as the document itself.
+Searches approved repositories and records candidate URLs, search terms,
+dates, jurisdictions, record types, and scoped negative results. It must
+never silently treat a search-result snippet, OCR output, or secondary
+citation as the underlying document.
 
-Output: candidate source record.
+Output may include candidate records, search records, source leads, and
+research findings, depending on the workflow used.
 
 ### Archivist
 
-Checks the candidate's provenance, downloads or links the actual document when permitted, records repository identifiers, page or image numbers, checksum, and access date, then maps proposed claims to exact document locations.
+Examines source provenance and access conditions. When permitted, preserves
+or links the actual document and records repository identifiers, collection
+details, page or image references, checksums, and access dates.
 
-Output: provenance record and claim-to-source map.
+The Archivist distinguishes repository descriptions and derivative copies
+from the source itself. A provenance record does not by itself verify the
+source's contents or the claims proposed from it.
 
 ### Transcription assistant
 
-Produces a rough transcription or image description. It must preserve uncertainty with `[?]`, `[illegible]`, and omissions. Its output is a lead, never a quotation.
+Produces a working transcription or image description. It preserves
+uncertainty with markers such as `[?]` and `[illegible]`, and records
+omissions and alternative readings.
 
-Output: AI-SOURCED working transcription.
+Output is an AI-attributed research aid, not a verified quotation. It must
+not silently convert uncertain readings into confident text.
 
 ### Specialist agents
 
-Run these alongside the general Explorer and Archivist when the question requires a
-different perspective:
+Use independent disciplinary perspectives when the research question calls
+for them:
 
-- **Identity disambiguator** — separates same-name people using dates, places, kinship,
-  witnesses, and documentary context; it never merges on a name alone.
-- **Historical-status agent** — tests servant, indentured, captive, enslaved, free, and
-  colonial status terminology while preserving the source's exact wording and limits.
-- **Paleography and variants agent** — compares letterforms, marks, aliases, scribal
-  formulas, and spelling variants against the original image and the name registry.
-- **Irish/Scottish migration agent** — tests Ireland, Ulster, Scotland, servant migration,
-  apprenticeship, and transport records against a dated regional timeline.
-- **Negative-space auditor** — records repositories, jurisdictions, date ranges, and
-  record types searched without treating a scoped miss as proof of absence.
+- **Identity disambiguator** — tests same-name possibilities using dates,
+  places, kinship, associates, witnesses, and documentary context. It never
+  merges people on a name alone.
+- **Historical-status researcher** — investigates historical status
+  terminology, including servant, indentured, captive, enslaved, free, and
+  colonial categories, while preserving the source's exact wording and limits.
+- **Paleography and variants researcher** — compares letterforms, marks,
+  aliases, scribal formulas, and spelling variants against source images and
+  relevant name evidence.
+- **Migration researcher** — tests migration possibilities against dated
+  regional timelines and relevant records without presuming an origin or
+  route.
+- **Negative-space auditor** — records repositories, jurisdictions, date
+  ranges, queries, and record types searched without treating a scoped miss
+  as proof of absence.
+- **Other disciplinary specialists** — may contribute methods from legal
+  history, geography, demography, economic history, anthropology, linguistics,
+  forensic science, network analysis, and digital humanities when appropriate.
 
-These are independent challenges, not a voting system. Agreement between agents does not
-upgrade a candidate to verified evidence.
+These methods help generate and test questions. They do not supply
+independent evidence merely by producing another analysis. Methods and
+hypotheses must remain distinguishable from evidence and conclusions.
+Specialized or community-governed knowledge must be approached under its
+own authority and access protocols.
 
 ### Synthesizer
 
-Compares verified source records across the timeline and proposes a bounded statement. It must separate `PROOF`, `PLAUSIBLE`, and `DISCREDITED`, and preserve contradictions rather than resolve them by narrative smoothing.
+Compares source observations, evidence relationships, interpretations, and
+claims while preserving their separate roles. It proposes bounded summaries
+and identifies what the available evidence does and does not establish.
 
-Output: proposed timeline event with source references.
+The Synthesizer must preserve contradictions and alternative explanations.
+It must not turn an agent consensus, a plausible narrative, or a candidate
+status into a verified historical conclusion.
 
 ### Explorer follow-up
 
-Explorer runs after synthesis for every finding. It does not reopen a claim as
-fact. It expands the context sideways: associated people, witnesses, neighbors,
-institutions, jurisdictions, material records, Indigenous or non-English record
-families, and other places the evidence may be hiding in plain sight.
+Explorer investigates sideways from each useful finding or research question.
+It may examine associated people, witnesses, neighbors, institutions,
+jurisdictions, material records, Indigenous or non-English record families,
+and other places where relevant evidence may survive.
+
+A follow-up expands the research context; it does not reopen a claim as fact
+without evidence and the applicable claim-assessment process.
 
 ### Hostile reviewer
 
-Attempts to falsify the proposed event: wrong person, duplicate person, wrong date, retrospective source, colonial naming ambiguity, OCR error, missing page, or unsupported inference.
+Attempts to falsify an interpretation or proposed claim. Questions may
+include wrong-person attribution, duplicate identities, date errors,
+retrospective sources, colonial naming ambiguity, OCR or transcription
+errors, missing pages, unsupported inference, and omitted alternative
+explanations.
 
-Output: review report and disposition recommendation.
+A review records its target, findings, evidence references, recommendation,
+and provenance under the applicable Review Event contract. A review type or
+recommendation is not itself source verification, claim status, or
+publication authorization.
 
-### Human editor
+### Human source examiner and reviewer
 
-Verifies the original scan or authoritative record, resolves the disposition, and makes any change to published evidence or timeline files.
+A human may inspect an original or authoritative source, verify a defined
+component, assess an interpretation, or contribute a review. The record must
+identify what was checked and by whom.
+
+Human examination is important where the relevant contract or question
+requires it, but it is not a universal prerequisite for preserving a valid
+AI-attributed source observation as an Evidence Event. A human review label
+must not be used as a substitute for a specific verification record.
 
 ## Candidate record contract
 
-Store machine-generated candidates in `data/research/sources.jsonl` or a pending-review sidecar. Each record should contain:
+Candidate records belong to the separate discovery and candidate-tracking
+workflow. They are not the Evidence Event schema and are not a mandatory
+precondition for Evidence Event intake.
 
-```json
-{
-  "candidate_id": "CAND-2026-0001",
-  "status": "PENDING_HUMAN_REVIEW",
-  "source_url": "https://example.org/item",
-  "repository": "Repository name",
-  "repository_id": "stable identifier",
-  "document_type": "deed|court|letter|map|genealogy|secondary",
-  "date_range": "1674-09-29",
-  "jurisdiction": "Narragansett country",
-  "people_or_terms": ["John Greene", "Joan", "Quidnessett"],
-  "retrieved_at": "2026-09-07T00:00:00Z",
-  "sha256": "checksum of downloaded file when permitted",
-  "image_or_page": "p. 49 or leaf 52",
-  "access_notes": "public scan, login required, or manual capture",
-  "ai_outputs": [],
-  "proposed_claims": [],
-  "negative_result": false,
-  "human_disposition": null
-}
-```
+The candidate schema is `data/research/source.schema.json`. Candidate JSONL
+files may be stored in the locations designated by the candidate workflow.
+The validator checks candidate structure and lifecycle rules only.
 
-Do not use `VERIFIED_PRIMARY` merely because an AI found a URL, produced OCR, or matched a name.
+The current candidate contract requires:
 
-## Automated checks
+- `candidate_id`
+- `status`
+- `source_url`
+- `repository`
+- `document_type`
+- `people_or_terms`
+- `retrieved_at`
+- `ai_outputs`
+- `proposed_claims`
+- `negative_result`
+- `human_disposition`
+
+Optional fields include repository identifiers, date range, jurisdiction,
+checksum, image or page reference, access notes, and scoped negative-search
+details.
+
+Candidate statuses currently include:
+
+- `PENDING_HUMAN_REVIEW`
+- `VERIFIED_PRIMARY`
+- `VERIFIED_SECONDARY`
+- `REJECTED`
+- `SUSPENDED`
+
+The candidate schema and validator require repository and image/page anchors
+and a human disposition when a candidate is marked `VERIFIED_PRIMARY` or
+`VERIFIED_SECONDARY`. Those are candidate lifecycle rules. They do not define
+Evidence Event admission or determine the status of a separate claim.
+
+A candidate record may preserve AI outputs and proposed claims as leads.
+Neither field makes those outputs verified. A negative search must identify
+the query, repository searched, and scope searched. A negative result is not
+a fabricated documentary observation and does not prove nonexistence.
+
+Do not use `VERIFIED_PRIMARY` merely because an AI found a URL, produced OCR,
+matched a name, or repeated another agent's conclusion.
+
+## Automated candidate checks
 
 - `data/research/source.schema.json` defines the candidate-record shape.
-- `tools/evidence_pipeline/validate_records.py` validates candidate JSONL files, rejects
-  duplicate IDs, requires scoped fields for negative searches, and requires human anchors
-  before a record can be marked verified.
-- `.github/workflows/validate-evidence-records.yml` runs the validator on pull requests that
-  change research data or the evidence tooling. It deliberately ignores the legacy
-  `sources.jsonl` catalog until those records are migrated to the candidate contract.
+- `tools/evidence_pipeline/validate_records.py` validates candidate JSONL
+  files, including required fields, candidate IDs, allowed lifecycle values,
+  duplicate IDs, scoped negative-search fields, and the required anchors for
+  candidate records marked verified.
+- `.github/workflows/validate-evidence-records.yml` runs this candidate
+  validator for relevant pull requests and by manual workflow dispatch.
+- The workflow searches for candidate JSONL files. If none are present, it
+  reports that no candidate files were found and exits successfully.
+- The workflow deliberately ignores the legacy `data/research/sources.jsonl`
+  catalog until those records are migrated to the candidate contract.
+
+These checks do not validate the Evidence Intake Bridge, the Evidence Event
+ledger, interpretation history, claim status, or public projection. Each
+system has its own contract and verification requirements.
 
 ## Search strategy
 
-Run collectors against independent source families, not only Google-style web search:
+Search independent source families rather than relying only on general web
+search:
 
-- Internet Archive and HathiTrust for public-domain printed volumes
-- Rhode Island state and local archive catalogs
-- Library of Congress and Chronicling America for maps, newspapers, and later references
-- Indigenous history and language collections where access and cultural protocols permit
-- Court, land, probate, military, maritime, church, and town records
-- FamilySearch only through its permitted manual workflow for the deed-book image chain
+- Internet Archive and HathiTrust for public-domain printed volumes.
+- Rhode Island state and local archive catalogs.
+- Library of Congress and Chronicling America for maps, newspapers, and later
+  references.
+- Indigenous history and language collections where access and cultural
+  protocols permit.
+- Court, land, probate, military, maritime, church, and town records.
+- FamilySearch through its permitted manual workflow for the deed-book image
+  chain.
+- Related jurisdictions, repositories, people, institutions, and record
+  families suggested by evidence or historical context.
 
-Each run records both hits and meaningful misses. A miss is scoped to the repository, query, date range, and record type searched; it is not evidence that the record does not exist.
+Each search run should preserve both hits and meaningful misses. A miss is
+scoped to the repository, query, date range, and record type searched. It is
+not evidence that a record or person did not exist.
 
-## Verification gates
+## Evidence and verification checks
 
-A proposed timeline event cannot be promoted until all applicable checks pass:
+Use the checks appropriate to the component being assessed. Do not collapse
+them into one universal gate.
 
-1. The source is identified by a stable repository citation or image.
-2. The relevant page, leaf, or image is available for human inspection.
-3. The transcription is checked against the original; OCR remains labeled as AI-SOURCED.
-4. Person identity, date, place, and document type are distinguished from similarly named people.
-5. The claim is classified as `PROOF`, `PLAUSIBLE`, or `DISCREDITED`.
-6. A hostile review records the strongest alternative explanation.
-7. A human records the disposition and links the evidence into the archive.
+1. **Source identity and access:** Is the source identified sufficiently to
+   recover it? What repository, collection, item, page, leaf, or image is
+   involved? Were access restrictions respected?
+2. **Observation and attribution:** What exactly was observed? Who or what
+   recorded it? Is the observation clearly distinguished from inference?
+3. **Extraction and transcription:** What method produced the text or image
+   description? Is uncertainty preserved? Has any later check been recorded
+   separately?
+4. **Verification scope:** What specific component was checked, by whom, and
+   against what source? Does the verification claim stay within that scope?
+5. **Identity and context:** Have similarly named people, places, dates,
+   jurisdictions, and historical terminology been considered without
+   premature merging or elimination?
+6. **Interpretation and alternatives:** What does the evidence support,
+   contradict, or fail to establish? What uncertainty and strongest
+   alternatives remain?
+7. **Claim assessment:** Are evidence relationships explicit and appropriate?
+   Has claim status been assigned only through its own authorized process?
+8. **Public projection:** Have the applicable evidence, privacy, consent,
+   community-authority, and trauma-aware presentation requirements been met?
+
+A passed software check establishes only what that check actually tests. It
+does not prove a source, observation, interpretation, claim, or publication
+decision to be historically correct.
 
 ## Recommended run model
 
-Use one issue or research question per run. Give every agent the same immutable input bundle:
+Use one primary research question or tightly related question set per run.
+Give participating agents a consistent, recoverable input bundle appropriate
+to the task. It may include:
 
-- current `theory/source_spine.md`
-- `AGENT_GUARDRAILS.md`
-- relevant `evidence/` files
-- the current research queue item
-- prior candidate records for deduplication
+- Current `theory/source_spine.md`, where relevant.
+- `AGENT_GUARDRAILS.md`.
+- Relevant evidence, claim, interpretation, and correction references.
+- The current research queue item or research-run identifier.
+- Relevant candidate records when the candidate workflow applies.
+- Prior observations and source references needed to avoid duplicated work.
 
-Agents should write new findings to `research_findings/` and new images to
-`images/_pending_review/`. The ordered queue writes review packets to a
-run-specific workspace first. A final consolidation job may produce a PR, but
-it must never auto-merge or write directly to `evidence/`, `people/`, or
-published timeline pages.
+Agents should preserve outputs in the designated research workspace and
+retain their source and run lineage. New images should be stored only in
+approved locations and under applicable access and review safeguards.
 
-The existing `tools/next_page/` workflow is the first collector implementation. Its images belong in `images/_pending_review/` and its results require the same gates above.
+Use the appropriate record pathway for each output. Discovery results may
+remain candidate or search records. Valid AI-attributed source observations
+may use the Evidence Intake Bridge directly when its requirements are met.
+Interpretations, claims, relationships, reviews, and public projections must
+use their own applicable contracts and append or revision mechanisms.
+
+Do not overwrite original observations to make later interpretations appear
+certain. Preserve prior versions, explain corrections, and retain the
+provenance needed to understand how a conclusion changed.
+
+The existing `tools/next_page/` workflow is an early collector
+implementation. Its images belong in `images/_pending_review/` under its
+existing workflow, and its outputs must retain their actual provenance and
+limitations. Its legacy review steps must not be assumed to define the
+Evidence Intake Bridge or the archive's universal public-projection policy.

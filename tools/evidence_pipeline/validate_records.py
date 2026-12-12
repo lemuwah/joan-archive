@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Validate candidate source JSONL records without publishing or modifying them."""
+"""Validate candidate-record JSONL files and their lifecycle rules.
+
+This validator checks candidate records only. It does not admit or reject
+AI Evidence Events and is not an authorization gate for Evidence Event intake.
+"""
 
 from __future__ import annotations
 
@@ -70,7 +74,12 @@ def validate(record: dict, line_number: int) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description=(
+            "Validate candidate-record JSONL files against candidate structure "
+            "and lifecycle rules. This does not control AI Evidence Event intake."
+        ),
+    )
     parser.add_argument("paths", nargs="+", help="JSONL files to validate")
     args = parser.parse_args()
     errors = []

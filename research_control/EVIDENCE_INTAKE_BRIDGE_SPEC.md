@@ -645,35 +645,63 @@ relationship, historical status, or publication permission.
 
 ---
 
+
 ## 26. Synthetic Test Requirements
 
 Before production use, the implementation must have tests covering at
 least:
 
-1. Valid verified-primary candidate enters intake.
-2. Valid verified-secondary candidate enters intake.
-3. Pending candidate is rejected.
-4. Suspended candidate is rejected.
-5. Rejected candidate is rejected.
-6. Missing human disposition is rejected.
-7. Missing repository ID is rejected for verified source.
-8. Missing image/page anchor is rejected.
-9. Invalid candidate schema is rejected.
-10. Proposed claim is never converted into `CLAIM-*`.
-11. Human disposition is never converted into `STATUS-*`.
-12. Bridge never creates `REL-*`.
-13. AI transcription remains visibly AI-derived.
-14. Ambiguous transcription provenance fails closed.
-15. Literal observation remains separate from interpretation.
-16. Contradiction metadata survives intake.
-17. Negative-result candidate is not fabricated into documentary evidence.
-18. Candidate lineage is preserved.
-19. Duplicate intake is detected.
-20. Bridge cannot write to public pages or unrelated control ledgers.
+### AI-first admission
 
-Tests must use synthetic records where possible.
+1. A valid AI-attributed source observation enters intake without a candidate record.
+2. A valid AI-attributed source observation enters intake without prior human authorization.
+3. Candidate lineage is preserved when available.
+4. Candidate-free and direct research-run lineage paths remain valid.
+5. A candidate's pending, rejected, or suspended disposition does not
+   independently block otherwise valid AI Evidence Event intake.
+6. Missing required source identity, observation, actor, or platform is rejected.
+7. Missing required lineage fails closed when the originating workflow
+   requires that lineage.
 
-Regression tests must not modify production ledgers.
+### Attribution and verification
+
+8. AI attribution and the required AI disclaimer are preserved.
+9. AI cannot assign PRIMARY_VERIFIED.
+10. AI transcription remains visibly AI-derived.
+11. Ambiguous transcription provenance fails closed.
+12. Literal observation remains separate from transcription and interpretation.
+13. Later human verification is separately attributed and append-only.
+14. Verification applies only to the component and scope actually checked.
+
+### Evidence boundaries
+
+15. Proposed claims are never converted into CLAIM records.
+16. Intake never creates REL records.
+17. Intake never creates STATUS records.
+18. Contradiction and contamination references survive intake without
+    being resolved or suppressed.
+19. Negative-search results are not fabricated into documentary
+    observations.
+20. Similar observations are not silently merged.
+
+### Integrity and isolation
+
+21. Duplicate retries are handled according to the approved idempotency
+    design without merging distinct observations.
+22. The bridge writes only through the authoritative Evidence Event
+    append mechanism.
+23. Tests use synthetic records and isolated ledgers.
+24. Tests never modify production ledgers.
+25. Intake cannot write to public pages or unrelated control ledgers.
+
+Candidate-record validation has its own test suite and workflow.
+Those tests may enforce candidate-specific lifecycle rules, but candidate
+validation is not a prerequisite or authorization gate for AI Evidence
+Event intake.
+
+Passing these tests establishes only that the tested intake behavior
+respects its contract. It does not establish historical truth, claim
+validity, or publication eligibility.
 
 ---
 
