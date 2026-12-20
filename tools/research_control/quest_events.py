@@ -104,7 +104,32 @@ def load_history(ledger: Path, quest_id: str) -> list[dict]:
     if not ledger.is_file():
         raise ValueError(f"Quest ledger does not exist: {ledger}")
 
-    lines = ledger.read_text(encoding="utf-8").splitlines()
+    return load_history_from_bytes(
+        ledger.read_bytes(),
+        quest_id,
+        ledger_label=str(ledger),
+    )
+
+
+def load_history_from_bytes(
+    ledger_bytes: bytes,
+    quest_id: str,
+    *,
+    ledger_label: str = "Quest ledger",
+) -> list[dict]:
+    """Validate and replay exact ledger bytes without rereading the file."""
+    if not QUEST_ID_PATTERN.fullmatch(quest_id):
+        raise ValueError(f"Invalid Quest ID: {quest_id!r}")
+
+    if not isinstance(ledger_bytes, bytes):
+        raise TypeError("Quest ledger contents must be bytes.")
+
+    try:
+        text = ledger_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{ledger_label} is not valid UTF-8.") from exc
+
+    lines = text.splitlines()
     if not lines:
         raise ValueError("Quest ledger is empty; an existing root event is required")
 

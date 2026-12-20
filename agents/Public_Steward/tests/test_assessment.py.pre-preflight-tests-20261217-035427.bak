@@ -1,0 +1,134 @@
+import json
+import unittest
+
+from agents.Public_Steward.coordinator import build_context
+from agents.Public_Steward.decision_engine import assess_batch
+
+
+class FakeModel:
+    def __init__(self, text, on_call=None):
+        self.text = text
+        self.on_call = on_call
+        self.called = False
+
+    def create_message(self, **kwargs):
+        self.called = True
+        if self.on_call:
+            self.on_call()
+        return {
+            "model": "fake-test-model",
+            "text": self.text,
+            "provenance": "AI_GENERATED_PROPOSAL",
+            "evidence_status": "NOT_EVIDENCE",
+        }
+
+
+def valid_response(target_id="ST-test"):
+    return json.dumps({
+        "assessments": [{
+            "target_id": target_id,
+            "decision": "DEFER",
+            "rationale": "The research question needs more context.",
+            "evidence_gaps": ["Jurisdiction is unknown."],
+            "risks": ["The source may be unrelated."],
+            "next_step": "Identify the originating record.",
+        }]
+    })
+
+
+class AssessmentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.context = build_context()
+
+    def setUp(self):
+        self.batch = {
+            "batch_id": "ASSESS-TEST",
+            "items": [{
+                "target_id": "ST-test",
+                "target_sha256": "test-fingerprint",
+                "missing_fields": ["jurisdictions"],
+                "target": {
+                    "target_id": "ST-test",
+                    "target_type": "DOCUMENT",
+                    "question": "Test research question",
+                },
+            }],
+        }
+
+    def test_valid_response_is_proposal_only(self):
+        model = FakeModel(valid_response())
+
+        result = assess_batch(self.context, self.batch, model)
+
+        self.assertEqual(result["status"], "PROPOSED_NOT_EXECUTED")
+        self.assertEqual(result["evidence_status"], "NOT_EVIDENCE")
+        self.assertEqual(result["assessments"][0]["decision"], "DEFER")
+        self.assertFalse(result["permissions"]["create_targets"])
+        self.assertFalse(result["permissions"]["execute_searches"])
+        self.assertTrue(model.called)
+
+    def test_rejects_invalid_json(self):
+        model = FakeModel("not JSON")
+
+        with self.assertRaisesRegex(ValueError, "plain JSON"):
+            assess_batch(self.context, self.batch, model)
+
+    def test_rejects_unknown_target_id(self):
+        model = FakeModel(valid_response("ST-invented"))
+
+        with self.assertRaisesRegex(ValueError, "Unknown target ID"):
+            assess_batch(self.context, self.batch, model)
+
+    def test_rejects_missing_assessment(self):
+        model = FakeModel('{"assessments": []}')
+
+        with self.assertRaisesRegex(ValueError, "omitted target"):
+            assess_batch(self.context, self.batch, model)
+
+    def test_rejects_duplicate_assessment(self):
+        item = json.loads(valid_response())["assessments"][0]
+        model = FakeModel(json.dumps({"assessments": [item, item]}))
+
+        with self.assertRaisesRegex(ValueError, "Duplicate assessment"):
+            assess_batch(self.context, self.batch, model)
+
+    def test_rejects_invalid_decision(self):
+        item = json.loads(valid_response())["assessments"][0]
+        item["decision"] = "EXECUTE"
+        model = FakeModel(json.dumps({"assessments": [item]}))
+
+        with self.assertRaisesRegex(ValueError, "Invalid decision"):
+            assess_batch(self.context, self.batch, model)
+
+    def test_rejects_modified_snapshot_before_model_call(self):
+        context = dict(self.context)
+        context["governing_documents"] = [
+            dict(document)
+            for document in self.context["governing_documents"]
+        ]
+        context["governing_documents"][0]["sha256"] = "0" * 64
+        model = FakeModel(valid_response())
+
+        with self.assertRaisesRegex(RuntimeError, "changed or snapshot mismatch"):
+            assess_batch(context, self.batch, model)
+
+        self.assertFalse(model.called)
+
+    def test_rejects_wrong_provenance(self):
+        model = FakeModel(valid_response())
+        original = model.create_message
+
+        def wrong_provenance(**kwargs):
+            response = original(**kwargs)
+            response["evidence_status"] = "VERIFIED"
+            return response
+
+        model.create_message = wrong_provenance
+
+        with self.assertRaisesRegex(ValueError, "not-evidence"):
+            assess_batch(self.context, self.batch, model)
+
+
+if __name__ == "__main__":
+    unittest.main()

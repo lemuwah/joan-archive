@@ -39,6 +39,6 @@
     "A document is not a Joan identification without date, place, identity, and source anchors.",
     "Colonial status words must be quoted and contextualized, never inferred from race, surname, or silence.",
     "A negative result is scoped to repository, query, dates, jurisdiction, and record family.",
-    "Every node and edge remains PENDING_HUMAN_REVIEW until the original or authoritative record is inspected."
+    "Every node and edge begins UNRESOLVED. Inspection may inform a separate evidence assessment; inspection alone does not establish a claim."
   ]
 }

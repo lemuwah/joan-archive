@@ -1,0 +1,128 @@
+"""Offline tests for the Public Steward model client."""
+
+import unittest
+from unittest.mock import Mock
+
+import requests
+
+from agents.Public_Steward.model_client import (
+    ANTHROPIC_MESSAGES_URL,
+    ModelClient,
+    ModelClientError,
+)
+
+
+class ModelClientTests(unittest.TestCase):
+    def make_client(self, response=None):
+        session = Mock()
+        session.post.return_value = response or Mock(
+            json=Mock(return_value={
+                "content": [{"type": "text", "text": "A cautious proposal."}]
+            })
+        )
+        return ModelClient(
+            api_key="test-key-never-real",
+            model="test-model",
+            session=session,
+        ), session
+
+    def test_sends_expected_request_and_returns_text(self):
+        client, session = self.make_client()
+
+        result = client.create_message(
+            system="Follow the archive laws.",
+            user="Assess this research question.",
+        )
+
+        self.assertEqual(
+            result,
+            {
+                "model": "test-model",
+                "text": "A cautious proposal.",
+                "provenance": "AI_GENERATED_PROPOSAL",
+                "evidence_status": "NOT_EVIDENCE",
+            },
+        )
+        args, kwargs = session.post.call_args
+        self.assertEqual(args[0], ANTHROPIC_MESSAGES_URL)
+        self.assertEqual(kwargs["headers"]["x-api-key"], "test-key-never-real")
+        self.assertEqual(kwargs["json"]["system"], "Follow the archive laws.")
+        self.assertEqual(
+            kwargs["json"]["messages"],
+            [{"role": "user", "content": "Assess this research question."}],
+        )
+        self.assertEqual(kwargs["timeout"], 90)
+
+    def test_multiple_text_blocks_use_real_newlines(self):
+        response = Mock()
+        response.json.return_value = {
+            "content": [
+                {"type": "text", "text": "First paragraph."},
+                {"type": "text", "text": "Second paragraph."},
+            ]
+        }
+        client, _ = self.make_client(response)
+
+        result = client.create_message(system="Rules", user="Question")
+
+        self.assertEqual(
+            result["text"],
+            "First paragraph." + chr(10) + "Second paragraph.",
+        )
+
+    def test_missing_key_fails_without_network_call(self):
+        client = ModelClient(api_key="", session=Mock())
+
+        with self.assertRaisesRegex(ModelClientError, "not configured"):
+            client.create_message(system="Rules", user="Question")
+
+        client._session.post.assert_not_called()
+
+    def test_empty_prompt_is_rejected(self):
+        client, session = self.make_client()
+
+        with self.assertRaises(ValueError):
+            client.create_message(system=" ", user="Question")
+
+        session.post.assert_not_called()
+
+    def test_nonpositive_token_limit_is_rejected(self):
+        client, session = self.make_client()
+
+        with self.assertRaises(ValueError):
+            client.create_message(system="Rules", user="Question", max_tokens=0)
+
+        session.post.assert_not_called()
+
+    def test_http_error_does_not_expose_response_or_key(self):
+        response = Mock()
+        response.raise_for_status.side_effect = requests.HTTPError("HTTP failure")
+        client, session = self.make_client(response)
+
+        with self.assertRaises(ModelClientError) as caught:
+            client.create_message(system="Rules", user="Question")
+
+        self.assertIn("HTTPError", str(caught.exception))
+        self.assertNotIn("test-key-never-real", str(caught.exception))
+
+    def test_malformed_response_is_rejected(self):
+        response = Mock()
+        response.json.return_value = {"unexpected": []}
+        client, _ = self.make_client(response)
+
+        with self.assertRaisesRegex(ModelClientError, "content list"):
+            client.create_message(system="Rules", user="Question")
+
+    def test_response_without_text_is_rejected(self):
+        response = Mock()
+        response.json.return_value = {
+            "content": [{"type": "tool_use", "id": "x"}]
+        }
+        client, _ = self.make_client(response)
+
+        with self.assertRaisesRegex(ModelClientError, "no usable text"):
+            client.create_message(system="Rules", user="Question")
+
+
+if __name__ == "__main__":
+    unittest.main()

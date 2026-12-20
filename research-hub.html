@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Research Hub — The Joan Archive</title>
+<meta name="description" content="A transparent, append-only record of the Joan Archive's evolving research interpretations, evidence, contradictions, and open questions.">
+<style>
+:root {
+  --parchment: #faf6f0;
+  --ink: #2c2416;
+  --accent: #8b6914;
+  --muted: #6b5b3e;
+  --border: #d4c5a0;
+  --card: #f5efe4;
+  --green: #315f48;
+  --red: #873d32;
+  --blue: #405c78;
+}
+* { box-sizing: border-box; }
+body {
+  font-family: Georgia, "Times New Roman", serif;
+  background: var(--parchment);
+  color: var(--ink);
+  line-height: 1.7;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+}
+h1, h2, h3 { color: var(--accent); line-height: 1.3; }
+h1 { font-size: 1.9rem; margin-bottom: .3rem; }
+h2 { font-size: 1.35rem; margin-top: 2rem; }
+h3 { font-size: 1.08rem; margin: 0 0 .5rem; }
+p { margin: .5rem 0 1rem; }
+a { color: var(--accent); }
+.nav-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 1rem;
+  margin-bottom: 2rem;
+  font-size: .92rem;
+}
+.subtitle { color: var(--muted); font-style: italic; }
+.notice, .empty, .error {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 5px;
+  padding: 1rem 1.2rem;
+  margin: 1.2rem 0;
+}
+.empty { border-left-color: var(--blue); }
+.error { border-left-color: var(--red); }
+.summary {
+  color: var(--muted);
+  font-size: .9rem;
+  margin: 1rem 0;
+}
+.finding {
+  background: #fffdf9;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1.2rem;
+  margin: 1.2rem 0;
+}
+.finding-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.status {
+  display: inline-block;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: .12rem .55rem;
+  font: bold .76rem Arial, sans-serif;
+  letter-spacing: .03em;
+}
+.status-SUPPORTED { color: var(--green); }
+.status-CONTRADICTED { color: var(--red); }
+.status-UNRESOLVED { color: var(--blue); }
+.interpretation {
+  font-size: 1.05rem;
+  margin: .8rem 0;
+}
+.revision {
+  border-top: 1px solid var(--border);
+  padding: 1rem 0 .2rem;
+  margin-top: 1rem;
+}
+.revision-meta { color: var(--muted); font-size: .83rem; }
+.detail-label {
+  font-weight: bold;
+  color: var(--muted);
+  margin: .8rem 0 .15rem;
+}
+.detail-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+ul { padding-left: 1.4rem; }
+li { margin: .25rem 0; }
+details { margin-top: .8rem; }
+summary { cursor: pointer; color: var(--accent); font-weight: bold; }
+code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: .84em;
+  overflow-wrap: anywhere;
+}
+footer {
+  border-top: 1px solid var(--border);
+  margin-top: 3rem;
+  padding-top: 1rem;
+  color: var(--muted);
+  font-size: .85rem;
+}
+@media (max-width: 560px) {
+  body { padding: 1.2rem .9rem; }
+  h1 { font-size: 1.6rem; }
+}
+</style>
+</head>
+<body>
+<nav class="nav-bar" aria-label="Main navigation">
+  <a href="index.html">Home</a>
+  <a href="context.html">Context</a>
+  <a href="analysis.html">Analysis</a>
+  <span aria-current="page">Research Hub</span>
+  <a href="about.html">About</a>
+  <a href="https://github.com/lemuwah/joan-archive">GitHub</a>
+</nav>
+
+<header>
+  <h1>The Research Hub</h1>
+  <p class="subtitle">A living record of what we are testing, what changes, and why.</p>
+</header>
+
+<section class="notice" aria-label="How to read this page">
+  <h2>How to read these findings</h2>
+  <p>This page displays working interpretations recorded in the Joan Archive's
+  append-only research history. It is a record of inquiry, not a list of
+  established historical facts.</p>
+  <ul>
+    <li><strong>SUPPORTED</strong> means the current interpretation has a
+    supporting basis. It does not mean proven or verified.</li>
+    <li><strong>CONTRADICTED</strong> means the current interpretation has
+    material that weighs against it.</li>
+    <li><strong>UNRESOLVED</strong> means the question remains open, including
+    when a prior interpretation has been reopened.</li>
+  </ul>
+  <p>Earlier assessments are retained. A changed interpretation does not erase
+  the reasoning or evidence recorded before it. Source observations, working
+  interpretations, and verified historical claims remain distinct.</p>
+</section>
+
+<div id="load-status" class="summary" role="status" aria-live="polite">
+  Reading the public interpretation history…
+</div>
+<main id="findings" aria-live="polite"></main>
+
+<footer>
+  <p><strong>The Joan Archive</strong> —
+  <a href="index.html">Home</a> |
+  <a href="https://github.com/lemuwah/joan-archive">Source repository</a> |
+  <a href="https://github.com/lemuwah/joan-archive/blob/main/CORRECTIONS.md">Corrections</a></p>
+  <p>Research history is append-only. Interpretations may change as evidence
+  is inspected, challenged, or reconsidered. No narrative smoothing.</p>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  const ledgerPath = "research_control/interpretation_events.jsonl";
+  const findings = document.getElementById("findings");
+  const loadStatus = document.getElementById("load-status");
+
+  function node(tag, className, text) {
+    const item = document.createElement(tag);
+    if (className) item.className = className;
+    if (text !== undefined && text !== null) item.textContent = String(text);
+    return item;
+  }
+
+  function addDetail(parent, label, value) {
+    if (value === undefined || value === null ||
+        value === "" || (Array.isArray(value) && value.length === 0)) return;
+
+    parent.appendChild(node("p", "detail-label", label));
+
+    if (Array.isArray(value)) {
+      const list = node("ul");
+      value.forEach(entry => list.appendChild(node("li", "", entry)));
+      parent.appendChild(list);
+    } else {
+      parent.appendChild(node("div", "detail-text", value));
+    }
+  }
+
+  function renderRevision(event, index, total) {
+    const section = node("section", "revision");
+    const heading = node("h3", "", "Revision " + (index + 1));
+    section.appendChild(heading);
+
+    const meta = [
+      event.timestamp || "Date not recorded",
+      event.action || "Assessment",
+      event.provenance && event.provenance.actor
+        ? "Recorded by " + event.provenance.actor
+        : "Actor not recorded"
+    ];
+    section.appendChild(node("p", "revision-meta", meta.join(" · ")));
+
+    const statusLine = node("p");
+    statusLine.appendChild(node("span", "status status-" +
+      (event.new_status || "UNRESOLVED"), event.new_status || "UNRESOLVED"));
+    section.appendChild(statusLine);
+
+    addDetail(section, "Interpretation", event.interpretation);
+    addDetail(section, "Why this assessment was made", event.reason);
+    addDetail(section, "Supporting basis", event.supporting_basis);
+    addDetail(section, "Contradicting basis", event.contradicting_basis);
+    addDetail(section, "Alternative interpretations", event.alternative_interpretations);
+    addDetail(section, "Uncertainty and limitations", event.uncertainty);
+    addDetail(section, "Claim references", event.claim_refs);
+    addDetail(section, "Evidence references", event.evidence_refs);
+    addDetail(section, "Source references", event.source_refs);
+    addDetail(section, "Next test", event.next_test);
+
+    const provenance = event.provenance || {};
+    const provenanceParts = [
+      provenance.actor_type,
+      provenance.platform,
+      provenance.recorded_at,
+      provenance.session ? "Session: " + provenance.session : null
+    ].filter(Boolean);
+    addDetail(section, "Provenance", provenanceParts.join(" · "));
+
+    if (index === total - 1) {
+      section.setAttribute("aria-label", "Latest revision");
+    }
+    return section;
+  }
+
+  function renderFinding(id, history) {
+    const latest = history[history.length - 1];
+    const card = node("article", "finding");
+    const header = node("div", "finding-header");
+    header.appendChild(node("h2", "", id));
+    header.appendChild(node("span", "status status-" +
+      (latest.new_status || "UNRESOLVED"),
+      latest.new_status || "UNRESOLVED"));
+    card.appendChild(header);
+
+    card.appendChild(node("p", "interpretation",
+      latest.interpretation || "No interpretation text recorded."));
+    card.appendChild(node("p", "revision-meta",
+      history.length + " recorded revision(s) · Latest: " +
+      (latest.timestamp || "date not recorded")));
+
+    const disclosure = document.createElement("details");
+    const summary = node("summary", "",
+      "Read full history and reasoning (" + history.length + ")");
+    disclosure.appendChild(summary);
+
+    history.forEach((event, index) => {
+      disclosure.appendChild(renderRevision(event, index, history.length));
+    });
+
+    card.appendChild(disclosure);
+    return card;
+  }
+
+  function showEmpty(message) {
+    findings.appendChild(node("section", "empty", message));
+  }
+
+  async function load() {
+    try {
+      const response = await fetch(ledgerPath, { cache: "no-store" });
+
+      if (response.status === 404) {
+        loadStatus.textContent = "No public interpretation history has been recorded yet.";
+        showEmpty("The research history is currently empty. This is intentional: " +
+          "no sample or placeholder findings have been presented as Joan research. " +
+          "When a real working interpretation is appended to the archive, it will appear here.");
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error("The ledger returned HTTP " + response.status);
+      }
+
+      const raw = await response.text();
+      const records = raw.split(/\r?\n/).filter(line => line.trim()).map((line, index) => {
+        try {
+          return JSON.parse(line);
+        } catch (_) {
+          throw new Error("Invalid JSON on ledger line " + (index + 1));
+        }
+      });
+
+      const histories = new Map();
+      records.forEach(record => {
+        if (!record || typeof record.interpretation_id !== "string") {
+          throw new Error("A ledger record has no valid interpretation ID.");
+        }
+        if (!histories.has(record.interpretation_id)) {
+          histories.set(record.interpretation_id, []);
+        }
+        histories.get(record.interpretation_id).push(record);
+      });
+
+      const ordered = Array.from(histories.entries()).sort((a, b) =>
+        a[0].localeCompare(b[0])
+      );
+
+      if (ordered.length === 0) {
+        loadStatus.textContent = "The public interpretation ledger contains no records.";
+        showEmpty("No working interpretations have been recorded.");
+        return;
+      }
+
+      loadStatus.textContent =
+        ordered.length + " working interpretation(s) · " +
+        records.length + " append-only revision(s).";
+
+      ordered.forEach(([id, history]) => {
+        findings.appendChild(renderFinding(id, history));
+      });
+    } catch (error) {
+      loadStatus.textContent = "The public research history could not be loaded.";
+      showEmpty("Display error: " + error.message +
+        ". The archive has not changed. Please consult the source repository.");
+    }
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

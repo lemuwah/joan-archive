@@ -24,6 +24,7 @@ class DiscoveryAtom:
     value: str
     status: str
     relationship_context: str = ""
+    source_text: str = ""
 
 
 EXPLICIT = "EXPLICIT"

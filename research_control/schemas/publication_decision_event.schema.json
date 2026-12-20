@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "joan-archive/research-control/publication-decision-event.schema.json",
+  "title": "Append-Only Publication Decision Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "decision_id",
+    "timestamp",
+    "action",
+    "previous_event_id",
+    "previous_classification",
+    "new_classification",
+    "interpretation_id",
+    "interpretation_event_id",
+    "content_digest",
+    "content_scope",
+    "reason",
+    "policy_version",
+    "approval",
+    "provenance"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "pattern": "^PUB-EVT-[0-9a-f]{12}$"
+    },
+    "decision_id": {
+      "type": "string",
+      "pattern": "^PUBDEC-[0-9a-f]{12}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "CLASSIFICATION_RECORDED",
+        "REASSESSED",
+        "APPROVAL_GRANTED",
+        "WITHDRAWAL_RECORDED"
+      ]
+    },
+    "previous_event_id": {
+      "type": "string",
+      "pattern": "^(|PUB-EVT-[0-9a-f]{12})$"
+    },
+    "previous_classification": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "AUTO_PUBLIC",
+        "HUMAN_REVIEW_REQUIRED",
+        "APPROVED_FOR_PUBLICATION",
+        "WITHHELD",
+        "WITHDRAWN"
+      ]
+    },
+    "new_classification": {
+      "type": "string",
+      "enum": [
+        "AUTO_PUBLIC",
+        "HUMAN_REVIEW_REQUIRED",
+        "APPROVED_FOR_PUBLICATION",
+        "WITHHELD",
+        "WITHDRAWN"
+      ]
+    },
+    "interpretation_id": {
+      "type": "string",
+      "pattern": "^INT-[0-9a-f]{12}$"
+    },
+    "interpretation_event_id": {
+      "type": "string",
+      "pattern": "^INT-EVT-[0-9a-f]{12}$"
+    },
+    "content_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "content_scope": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "policy_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_reference",
+        "approved_by",
+        "content_digest",
+        "content_scope"
+      ],
+      "properties": {
+        "approval_reference": {
+          "type": "string"
+        },
+        "approved_by": {
+          "type": "string"
+        },
+        "content_digest": {
+          "type": "string",
+          "pattern": "^(|sha256:[0-9a-f]{64})$"
+        },
+        "content_scope": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor_type",
+        "actor",
+        "platform",
+        "recorded_at"
+      ],
+      "properties": {
+        "actor_type": {
+          "type": "string",
+          "enum": [
+            "HUMAN",
+            "AI",
+            "SYSTEM"
+          ]
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session": {
+          "type": "string"
+        },
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

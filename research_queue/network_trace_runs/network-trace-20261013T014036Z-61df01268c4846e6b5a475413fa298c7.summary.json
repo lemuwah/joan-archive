@@ -1,0 +1,23 @@
+{
+  "run_id": "20261013T014036Z-61df01268c4846e6b5a475413fa298c7",
+  "run_timestamp_utc": "20261013T014036Z",
+  "planner": "network_trace_plan",
+  "plan_size": 50,
+  "queries_selected": 2,
+  "selected_families": [
+    "1676_potuck_name_variant"
+  ],
+  "sources_requested": [
+    "internet_archive"
+  ],
+  "rows_per_source": 5,
+  "dry_run": false,
+  "found_queries": 0,
+  "partial_queries": 0,
+  "no_result_queries": 2,
+  "error_queries": 0,
+  "human_review_required": true,
+  "evidence_promotion_performed": false,
+  "note": "Catalog hits are discovery leads. Errors are not negative findings. No identity or historical claim is verified by this runner.",
+  "result_file": "network-trace-20261013T014036Z-61df01268c4846e6b5a475413fa298c7.jsonl"
+}

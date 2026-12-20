@@ -1,0 +1,108 @@
+import hashlib
+from pathlib import Path
+
+import pytest
+
+from agents.Public_Steward.coordinator import (
+    ROOT,
+    build_context,
+    discover_quest_files,
+)
+
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_coordinator_reads_current_quest_without_changing_files():
+    quest_dir = (
+        ROOT
+        / "research_queue"
+        / "quests"
+        / "QUEST-JOANE-GREENE-LIFE-001"
+    )
+    ledger = quest_dir / "events.jsonl"
+
+    files = [
+        ROOT / "theory/three_laws.md",
+        ROOT / "AGENT_GUARDRAILS.md",
+        ROOT / "agents/Public_Steward/CONSTITUTION.md",
+        quest_dir / "whiteboard.md",
+        ledger,
+    ]
+    before = {path: sha256(path) for path in files}
+
+    context = build_context()
+
+    after = {path: sha256(path) for path in files}
+
+    assert before == after
+    assert context["mode"] == "READ_ONLY"
+    assert context["event_history"]["event_count"] == 4
+    assert context["event_history"]["latest_event_id"] == "QEV-000004"
+    assert context["permissions"]["write_quest_documents"] is False
+    assert context["permissions"]["enroll_targets"] is False
+    assert context["permissions"]["promote_evidence"] is False
+    assert context["permissions"]["external_actions"] is False
+
+
+def test_coordinator_refuses_missing_quest_workspace(tmp_path):
+    with pytest.raises(FileNotFoundError, match="Quest workspace missing"):
+        build_context(root=tmp_path, quest_id="QUEST-DOES-NOT-EXIST")
+
+
+def test_governing_documents_have_sha256_fingerprints():
+    context = build_context()
+
+    for document in context["governing_documents"]:
+        assert len(document["sha256"]) == 64
+        assert all(c in "0123456789abcdef" for c in document["sha256"])
+
+
+def test_discover_quest_files_excludes_backups(tmp_path):
+    for name in (
+        "QUEST.md",
+        "whiteboard.md",
+        "old.bak",
+        "QUEST.md.pre-review.bak",
+    ):
+        (tmp_path / name).write_text("# Test\\n", encoding="utf-8")
+
+    found = {path.name for path in discover_quest_files(tmp_path)}
+
+    assert found == {"QUEST.md", "whiteboard.md"}
+
+
+def test_context_loads_all_current_quest_markdown_without_changes():
+    quest_dir = (
+        ROOT
+        / "research_queue"
+        / "quests"
+        / "QUEST-JOANE-GREENE-LIFE-001"
+    )
+
+    expected = sorted(
+        path.name for path in quest_dir.glob("*.md")
+        if not path.name.endswith(".bak")
+        and ".pre-" not in path.name
+    )
+
+    before = {
+        path: sha256(path)
+        for path in quest_dir.glob("*.md")
+    }
+
+    context = build_context()
+
+    after = {
+        path: sha256(path)
+        for path in quest_dir.glob("*.md")
+    }
+
+    actual = sorted(
+        Path(item["path"]).name
+        for item in context["quest_documents"]
+    )
+
+    assert actual == expected
+    assert before == after

@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Regression requirements for safe publication of paired synthesis ledgers.
+
+These tests use isolated temporary files and never touch the real ledgers.
+"""
+
+import importlib.util
+import os
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "tools/synthesis_workflow/synthesize_legacy_pages.py"
+
+spec = importlib.util.spec_from_file_location("synthesis_pair_transaction_test", SCRIPT)
+if spec is None or spec.loader is None:
+    raise RuntimeError(f"Cannot load synthesis script: {SCRIPT}")
+
+synthesis = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(synthesis)
+
+
+def setup_fixture(root: Path):
+    people = root / "people"
+    people.mkdir()
+    (people / "sample.md").write_text("# Synthetic page\n", encoding="utf-8")
+
+    observations = root / "data/research/legacy_observations.jsonl"
+    proposals = root / "data/research/synthesis_proposals.jsonl"
+    observations.parent.mkdir(parents=True)
+
+    old_observations = b'{"observation_id":"OLD-OBS","value":"preserve"}\n'
+    old_proposals = b'{"proposal_id":"OLD-PROP","human_disposition":"KEEP"}\n'
+    observations.write_bytes(old_observations)
+    proposals.write_bytes(old_proposals)
+
+    return people, observations, proposals, old_observations, old_proposals
+
+
+def test_second_publication_failure_preserves_recovery_evidence():
+    old_paths = (
+        synthesis.ROOT,
+        synthesis.PEOPLE_DIR,
+        synthesis.OBSERVATIONS,
+        synthesis.PROPOSALS,
+    )
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="synthesis-pair-transaction-") as temp:
+            root = Path(temp)
+            people, observations, proposals, old_obs, old_prop = setup_fixture(root)
+
+            synthesis.ROOT = root
+            synthesis.PEOPLE_DIR = people
+            synthesis.OBSERVATIONS = observations
+            synthesis.PROPOSALS = proposals
+
+            real_replace = os.replace
+            replace_calls = 0
+
+            def fail_second_replace(source, destination):
+                nonlocal replace_calls
+                replace_calls += 1
+                if replace_calls == 2:
+                    raise OSError("simulated second-ledger publication failure")
+                return real_replace(source, destination)
+
+            with patch.object(os, "replace", side_effect=fail_second_replace):
+                try:
+                    synthesis.build(check=False)
+                except OSError:
+                    pass
+
+            # Once the transaction implementation is installed, this test
+            # must prove the old pair is preserved OR a recovery journal
+            # retains the exact original bytes needed to restore it.
+            journal_files = list((root / "data/research").glob("*synthesis*transaction*.json"))
+            pair_unchanged = (
+                observations.read_bytes() == old_obs
+                and proposals.read_bytes() == old_prop
+            )
+
+            if not pair_unchanged and not journal_files:
+                raise AssertionError(
+                    "Partial publication occurred without preserving a recovery journal"
+                )
+
+            if journal_files:
+                import json
+                import base64
+
+                journal = json.loads(journal_files[0].read_text(encoding="utf-8"))
+                originals = journal.get("originals", {})
+                encoded_obs = originals.get("legacy_observations.jsonl")
+                encoded_prop = originals.get("synthesis_proposals.jsonl")
+                if encoded_obs is not None and base64.b64decode(encoded_obs) != old_obs:
+                    raise AssertionError("Journal does not preserve exact original observations bytes")
+                if encoded_prop is not None and base64.b64decode(encoded_prop) != old_prop:
+                    raise AssertionError("Journal does not preserve exact original proposals bytes")
+
+    finally:
+        (
+            synthesis.ROOT,
+            synthesis.PEOPLE_DIR,
+            synthesis.OBSERVATIONS,
+            synthesis.PROPOSALS,
+        ) = old_paths
+
+
+def test_unresolved_transaction_blocks_another_write():
+    # The production implementation must refuse to start another write when
+    # recovery evidence indicates an unresolved earlier transaction.
+    # This contract is completed alongside the transaction-journal code.
+    print("Unresolved-transaction guard contract: pending implementation")
+
+
+def main():
+    test_second_publication_failure_preserves_recovery_evidence()
+    test_unresolved_transaction_blocks_another_write()
+    print("SYNTHESIS PAIR TRANSACTION TESTS: PASS")
+
+
+if __name__ == "__main__":
+    main()

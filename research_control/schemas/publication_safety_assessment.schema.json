@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Joan Archive Publication Safety Assessment Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "assessment_id",
+    "timestamp",
+    "action",
+    "previous_event_id",
+    "previous_outcome",
+    "new_outcome",
+    "interpretation_id",
+    "interpretation_event_id",
+    "content_digest",
+    "content_scope",
+    "source_class",
+    "rights_status",
+    "sensitivity_flags",
+    "field_assessments",
+    "overall_reason",
+    "policy_version",
+    "provenance",
+    "source_refs",
+    "rights_evidence_refs",
+    "sensitivity_basis_refs"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "pattern": "^PUBSAFE-EVT-[0-9a-f]{12}$"
+    },
+    "assessment_id": {
+      "type": "string",
+      "pattern": "^PUBSAFE-[0-9a-f]{12}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "ASSESSMENT_RECORDED",
+        "REASSESSED"
+      ]
+    },
+    "previous_event_id": {
+      "type": "string"
+    },
+    "previous_outcome": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "AUTO_SAFE",
+        "HUMAN_REVIEW_REQUIRED",
+        "WITHHELD"
+      ]
+    },
+    "new_outcome": {
+      "type": "string",
+      "enum": [
+        "AUTO_SAFE",
+        "HUMAN_REVIEW_REQUIRED",
+        "WITHHELD"
+      ]
+    },
+    "interpretation_id": {
+      "type": "string",
+      "pattern": "^INT-[0-9a-f]{12}$"
+    },
+    "interpretation_event_id": {
+      "type": "string",
+      "pattern": "^INT-EVT-[0-9a-f]{12}$"
+    },
+    "content_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "content_scope": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "source_class": {
+      "type": "string",
+      "enum": [
+        "PUBLIC_WORK",
+        "PUBLIC_RECORD",
+        "HISTORICAL_RECORD",
+        "PRIVATE_CORRESPONDENCE",
+        "PRIVATE_RESEARCH_PACKET",
+        "UNKNOWN"
+      ]
+    },
+    "rights_status": {
+      "type": "string",
+      "enum": [
+        "CLEAR_FOR_SCOPE",
+        "PERMISSION_REQUIRED",
+        "UNCLEAR",
+        "NOT_APPLICABLE"
+      ]
+    },
+    "sensitivity_flags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "INDIGENOUS_COMMUNITY_KNOWLEDGE",
+          "LIVING_PERSON",
+          "IDENTIFIABLE_DESCENDANT",
+          "PRIVATE_INFORMATION",
+          "RESTRICTED_SOURCE",
+          "THIRD_PARTY_RIGHTS_UNCLEAR",
+          "OTHER"
+        ]
+      }
+    },
+    "field_assessments": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "outcome",
+          "reason",
+          "evidence_refs"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "SAFE",
+              "REVIEW_REQUIRED",
+              "WITHHELD"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 0,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "overall_reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "policy_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor_type",
+        "actor",
+        "platform",
+        "recorded_at"
+      ],
+      "properties": {
+        "actor_type": {
+          "type": "string",
+          "enum": [
+            "HUMAN",
+            "AI",
+            "SYSTEM"
+          ]
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "session": {
+          "type": "string"
+        }
+      }
+    },
+    "source_refs": {
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "rights_evidence_refs": {
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 0,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "sensitivity_basis_refs": {
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 0,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

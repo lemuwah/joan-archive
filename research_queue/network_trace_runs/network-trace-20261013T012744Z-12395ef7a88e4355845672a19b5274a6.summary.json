@@ -1,0 +1,25 @@
+{
+  "run_id": "20261013T012744Z-12395ef7a88e4355845672a19b5274a6",
+  "run_timestamp_utc": "20261013T012744Z",
+  "planner": "network_trace_plan",
+  "plan_size": 48,
+  "queries_selected": 3,
+  "selected_families": [
+    "burial_gravestone_trace",
+    "burial_place_relocation_trace",
+    "1676_potuck_peace_negotiation"
+  ],
+  "sources_requested": [
+    "internet_archive"
+  ],
+  "rows_per_source": 5,
+  "dry_run": true,
+  "found_queries": 0,
+  "partial_queries": 0,
+  "no_result_queries": 0,
+  "error_queries": 0,
+  "human_review_required": true,
+  "evidence_promotion_performed": false,
+  "note": "Catalog hits are discovery leads. Errors are not negative findings. No identity or historical claim is verified by this runner.",
+  "result_file": "network-trace-20261013T012744Z-12395ef7a88e4355845672a19b5274a6.jsonl"
+}

@@ -1,0 +1,363 @@
+name: Daily multi-perspective research sweep
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests pyyaml
+
+      - name: Run daily multi-perspective sweep
+        run: python tools/daily_research/sweep.py
+
+      - name: Validate sweep output before orchestration
+        run: |
+          RUN_DATE="$(date -u +%Y-%m-%d)"
+          SWEEP_FILE="research_queue/daily_sweep/${RUN_DATE}.jsonl"
+          SUMMARY_FILE="research_queue/daily_sweep/${RUN_DATE}.summary.json"
+
+          if [ ! -s "$SWEEP_FILE" ] || [ ! -s "$SUMMARY_FILE" ]; then
+            echo "::error::Sweep output or summary is missing or empty."
+            exit 1
+          fi
+
+          python - "$SWEEP_FILE" "$SUMMARY_FILE" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          results = Path(sys.argv[1])
+          summary = Path(sys.argv[2])
+
+          with summary.open(encoding="utf-8") as handle:
+              data = json.load(handle)
+          if not isinstance(data, dict):
+              raise SystemExit("Invalid sweep summary: expected a JSON object")
+
+          count = 0
+          with results.open(encoding="utf-8") as handle:
+              for number, line in enumerate(handle, 1):
+                  if not line.strip():
+                      raise SystemExit(f"Empty JSONL record at line {number}")
+                  try:
+                      record = json.loads(line)
+                  except json.JSONDecodeError as exc:
+                      raise SystemExit(
+                          f"Invalid JSONL record at line {number}: {exc}"
+                      ) from exc
+                  if not isinstance(record, dict):
+                      raise SystemExit(
+                          f"Invalid record at line {number}: expected an object"
+                      )
+                  count += 1
+
+          if count != data.get("queries_run"):
+              raise SystemExit(
+                  f"Record count mismatch: found {count}, "
+                  f"summary reports {data.get('queries_run')}"
+              )
+
+          print(f"Validated {count} sweep records and summary.")
+
+      - name: Run four-agent orchestration
+        id: orchestration
+        run: python tools/multi_agent_daily/orchestrate.py
+        continue-on-error: true
+
+      - name: Diagnose deferred-lead artifact size
+        if: always()
+        continue-on-error: true
+        run: |
+          RUN_DATE="$(date -u +%Y-%m-%d)"
+          DEFERRED_FILE="research_queue/agent_runs/${RUN_DATE}/deferred_leads.json"
+
+          python - "$DEFERRED_FILE" <<'PYDIAG'
+          import json
+          import sys
+          from collections import defaultdict
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          if not path.is_file():
+              message = f"Deferred diagnostic: file not found: {path}"
+              print(message)
+              with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a") as out:
+                  out.write(f"## Deferred-lead size diagnostic\n\n{message}\n")
+              raise SystemExit(0)
+
+          raw = path.read_bytes()
+          leads = json.loads(raw)
+          if not isinstance(leads, list):
+              raise SystemExit("Deferred diagnostic: expected a JSON list")
+
+          def encoded_size(value):
+              return len(json.dumps(
+                  value, ensure_ascii=False, separators=(",", ":")
+              ).encode("utf-8"))
+
+          field_bytes = defaultdict(int)
+          largest = []
+          descriptions = 0
+          result_collections = 0
+
+          def contains_key(value, key):
+              if isinstance(value, dict):
+                  return key in value or any(
+                      contains_key(v, key) for v in value.values()
+                  )
+              if isinstance(value, list):
+                  return any(contains_key(v, key) for v in value)
+              return False
+
+          for index, lead in enumerate(leads):
+              if not isinstance(lead, dict):
+                  continue
+              lead_size = encoded_size(lead)
+              source_ref = lead.get("source_reference")
+              if not isinstance(source_ref, dict):
+                  source_ref = {}
+              result = lead.get("result")
+              if not isinstance(result, dict):
+                  result = {}
+              record_id = (
+                  lead.get("record_id")
+                  or result.get("record_id")
+                  or "UNAVAILABLE"
+              )
+              largest.append((
+                  lead_size,
+                  index,
+                  str(record_id)[:120],
+                  source_ref.get("source_line", "UNAVAILABLE"),
+                  source_ref.get("result_index", "UNAVAILABLE"),
+              ))
+              for key, value in lead.items():
+                  field_bytes[key] += encoded_size(value)
+              descriptions += contains_key(lead, "description")
+              result_collections += contains_key(lead, "results")
+
+          largest.sort(key=lambda item: item[0], reverse=True)
+          lines = [
+              "## Deferred-lead size diagnostic",
+              f"- File: `{path}`",
+              f"- Total file size: **{len(raw):,} bytes**",
+              f"- Deferred leads: **{len(leads):,}**",
+              f"- Leads containing a description field: **{descriptions:,}**",
+              f"- Leads containing a parent results collection: **{result_collections:,}**",
+              "",
+              "### Serialized size by top-level field",
+          ]
+          lines += [
+              f"- `{key}`: {size:,} bytes"
+              for key, size in sorted(
+                  field_bytes.items(), key=lambda item: item[1], reverse=True
+              )
+          ]
+          lines += ["", "### Ten largest individual leads"]
+          lines += [
+              (
+                  f"- Lead index {index}: {size:,} bytes; "
+                  f"record ID `{record_id}`; source line `{source_line}`; "
+                  f"result index `{result_index}`"
+              )
+              for size, index, record_id, source_line, result_index
+              in largest[:10]
+          ]
+
+          report = "\n".join(lines)
+          print(report)
+          with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(report + "\n")
+          PYDIAG
+
+      - name: Build outward document-ecology search bundle
+        id: document_ecology
+        run: python tools/document_ecology/build_search_bundle.py
+        continue-on-error: true
+
+      - name: Route completed research findings
+        id: findings
+        run: python tools/findings_pipeline/route_findings.py
+        continue-on-error: true
+
+      - name: Report downstream stage outcomes
+        id: run_status
+        if: always()
+        env:
+          ORCHESTRATION_OUTCOME: ${{ steps.orchestration.outcome }}
+          DOCUMENT_ECOLOGY_OUTCOME: ${{ steps.document_ecology.outcome }}
+          FINDINGS_OUTCOME: ${{ steps.findings.outcome }}
+        run: |
+          status="COMPLETE"
+
+          if [ "$ORCHESTRATION_OUTCOME" != "success" ] ||
+             [ "$DOCUMENT_ECOLOGY_OUTCOME" != "success" ] ||
+             [ "$FINDINGS_OUTCOME" != "success" ]; then
+            status="PARTIAL"
+          fi
+
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Automated research run: $status"
+            echo "- Orchestration: $ORCHESTRATION_OUTCOME"
+            echo "- Document ecology: $DOCUMENT_ECOLOGY_OUTCOME"
+            echo "- Findings routing: $FINDINGS_OUTCOME"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare exact publishing changes
+        id: prepare_outputs
+        if: always()
+        run: |
+          python - <<'PYPACK'
+          import io
+          import json
+          import os
+          import subprocess
+          import tarfile
+          from pathlib import Path
+
+          roots = [
+              "research_queue/daily_sweep",
+              "research_queue/agent_runs",
+              "research_queue/finding_runs",
+              "research_queue/document_ecology",
+              "research_queue/SEARCH_TARGETS.yml",
+              "research_queue/research_events.jsonl",
+          ]
+
+          limit = 90_000_000
+
+          tracked = subprocess.check_output([
+              "git", "diff", "--name-only", "--no-renames",
+              "-z", "HEAD", "--", *roots
+          ]).split(b"\0")
+
+          untracked = subprocess.check_output([
+              "git", "ls-files", "--others", "--exclude-standard",
+              "-z", "--", *roots
+          ]).split(b"\0")
+
+          changes = {
+              os.fsdecode(name): "tracked-change"
+              for name in tracked if name
+          }
+
+          for name in untracked:
+              if name:
+                  changes.setdefault(os.fsdecode(name), "untracked")
+
+          manifest = []
+          oversized = []
+          archive_path = Path("daily-research-output.tar.gz")
+
+          with tarfile.open(archive_path, "w:gz") as archive:
+              for name, status in sorted(changes.items()):
+                  item = {"status": status, "path": name}
+                  candidate = Path(name)
+
+                  if candidate.is_file():
+                      size = candidate.stat().st_size
+                      item["size_bytes"] = size
+                      archive.add(candidate, arcname=name, recursive=False)
+
+                      if size > limit:
+                          oversized.append((size, name))
+                  else:
+                      item["contents_included"] = False
+
+                  manifest.append(item)
+
+              manifest_bytes = json.dumps({
+                  "files": manifest,
+                  "file_count": len(manifest),
+                  "size_limit_bytes": limit,
+                  "oversized_files": [
+                      {"path": name, "size_bytes": size}
+                      for size, name in oversized
+                  ],
+              }, indent=2).encode("utf-8")
+
+              manifest_info = tarfile.TarInfo(
+                  "_daily_research_manifest.json"
+              )
+              manifest_info.size = len(manifest_bytes)
+              archive.addfile(manifest_info, io.BytesIO(manifest_bytes))
+
+          print(f"Publishing changes found: {len(changes)}")
+          print(f"Safety threshold: {limit:,} bytes per file")
+          print(f"Preservation package: {archive_path}")
+          print(f"Package size: {archive_path.stat().st_size:,} bytes")
+
+          publish_safe = not oversized
+
+          if oversized:
+              print("::error::Publishing blocked: oversized files detected.")
+              for size, name in sorted(oversized, reverse=True):
+                  print(f"BLOCKED: {size:,} bytes — {name}")
+          else:
+              print("All changed files are below the safety threshold.")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"publish_safe={str(publish_safe).lower()}\n")
+
+          PYPACK
+
+      - name: Preserve research outputs before publishing
+        id: preserve_outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-research-${{ github.run_id }}-${{ github.run_attempt }}
+          path: daily-research-output.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Open pull request for automated research outputs
+        if: steps.prepare_outputs.outputs.publish_safe == 'true' && steps.preserve_outputs.outcome == 'success'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "research: daily automated sweep — AI working outputs"
+          title: "Automated research outputs — ${{ steps.run_status.outputs.status }}"
+          body: |
+            Run status: **${{ steps.run_status.outputs.status }}**
+
+            - Orchestration: ${{ steps.orchestration.outcome }}
+            - Document ecology: ${{ steps.document_ecology.outcome }}
+            - Findings routing: ${{ steps.findings.outcome }}
+
+            This pull request contains automated research working outputs.
+
+            These outputs are discovery leads and AI-assisted analysis, not
+            verified identity claims or proof. Preserve uncertainty,
+            contradictory leads, and deferred research. Review source
+            provenance before promoting any conclusion.
+
+            This workflow intentionally stages only the listed research
+            output directories. It does not publish directly to main.
+          branch: automated-research/daily-sweep
+          add-paths: |
+            research_queue/daily_sweep/**
+            research_queue/agent_runs/**
+            research_queue/finding_runs/**
+            research_queue/document_ecology/**
+            research_queue/SEARCH_TARGETS.yml
+            research_queue/research_events.jsonl

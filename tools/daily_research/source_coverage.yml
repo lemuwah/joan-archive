@@ -1,0 +1,91 @@
+# Research-source coverage registry.
+# This records system capability, not proof that a search was completed.
+# A collection being listed does not mean its records were searched or inspected.
+# Update coverage only when supported by code, a logged search, or human review.
+
+schema_version: 1
+
+coverage_states:
+  - AUTOMATED_ROUTE_EXISTS
+  - MANUAL_WORKFLOW
+  - NOT_INTEGRATED
+  - NEEDS_AUDIT
+
+sources:
+  - id: published_historical_research
+    name: Published historical research and genealogical scholarship
+    coverage_state: NEEDS_AUDIT
+    scope: Books, journal articles, scholarly essays, theses, dissertations, and published genealogical research concerning Joan Greene, John Greene, Richard Smith, Roger Williams, Samuel Gorton, and unresolved Williams-name leads.
+    limitations:
+      - A publication discovery plan is not evidence that a search was executed.
+      - Published interpretations are secondary sources unless the item itself reproduces or presents a primary source; assess each item individually.
+      - Record bibliographic metadata and cited primary sources separately from the archive's own interpretation.
+      - Do not merge similarly named people or promote an identity hypothesis based only on a publication search result.
+      - Audit catalog coverage, query syntax, permitted access, and result logging before claiming an automated search route exists.
+
+  - id: internet_archive
+    name: Internet Archive
+    coverage_state: AUTOMATED_ROUTE_EXISTS
+    adapter: tools/daily_research/sweep.py
+    additional_route: tools/research_control/execute_search_targets.py
+    scope: Catalog search for digitized items and metadata; not proof every page was searched.
+    limitations:
+      - Search results are leads, not historical proof.
+      - Catalog coverage and OCR quality may be incomplete.
+      - A search execution must be logged before it can be described as searched.
+
+  - id: library_of_congress
+    name: Library of Congress
+    coverage_state: AUTOMATED_ROUTE_EXISTS
+    adapter: tools/daily_research/sweep.py
+    additional_route: tools/research_control/execute_search_targets.py
+    scope: Catalog search through the existing LOC search endpoint.
+    limitations:
+      - Search results are leads, not historical proof.
+      - This route does not establish coverage of every LOC collection.
+
+  - id: familysearch_north_kingstown_land_images
+    name: FamilySearch North Kingstown land-record images
+    coverage_state: MANUAL_WORKFLOW
+    workflow: tools/next_page/familysearch_manual_track.md
+    scope: Manually accessed manuscript images and human-recorded image review.
+    limitations:
+      - The existing documented workflow does not automatically browse the image sequence.
+      - Do not report a film or image range searched unless it was actually checked.
+      - AI transcription or term matching does not constitute human verification.
+
+  - id: rhode_island_state_archives_manuscripts
+    name: Rhode Island State Archives manuscripts
+    coverage_state: NEEDS_AUDIT
+    scope: Manuscript images and archival records relevant to Greene, Quidnessett, associates, land, trade, and burial.
+    limitations:
+      - Existing source images and citations do not establish a general automated search route.
+      - Audit each collection and access method before assigning an adapter.
+
+  - id: stolen_relations
+    name: Stolen Relations
+    coverage_state: NEEDS_AUDIT
+    scope: Relevant records and scholarship concerning Indigenous enslavement and colonial-era relationships.
+    limitations:
+      - No automated search adapter is asserted by this registry.
+      - Verify the site's supported search interface and permitted access before proposing automation.
+      - A catalog or database match cannot independently establish Joan Greene's identity or status.
+
+  - id: quidnessett_burial_and_gravestone_records
+    name: Quidnessett burial, gravestone, and grave-relocation research
+    coverage_state: NOT_INTEGRATED
+    scope: Grave inscriptions, burial-ground history, family burial locations, moved stones, cemetery records, and related land evidence.
+    limitations:
+      - Existing burial search terms do not establish a dedicated burial-search adapter.
+      - Secondary reports are leads until their cited evidence is checked.
+      - Do not infer that any particular person was buried under a reported stone without supporting evidence.
+
+  - id: financial_and_maritime_network
+    name: Greene, Smith, and associate financial and maritime records
+    coverage_state: AUTOMATED_ROUTE_EXISTS
+    adapter: tools/daily_research/sweep.py
+    scope: Current financial_transaction_network lens across the sweep's configured sources.
+    limitations:
+      - This is a broad discovery lens, not an exhaustive transaction ledger.
+      - Welcome is one search lead; do not assume it was the only vessel involved.
+      - Do not infer a servant, creditor, ownership, or personal relationship from name co-occurrence alone.

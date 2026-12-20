@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""
+Route verified executor-artifact results into READY_SHADOW child targets.
+
+Search results remain leads, not proof. Every routed lead retains its
+source-specific artifact provenance and receives an append-only routing
+receipt linked to the execution event.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+sys.path.insert(0, str(ROOT / "tools" / "multi_agent_daily"))
+sys.path.insert(0, str(ROOT / "tools" / "research_control"))
+
+import orchestrate
+from event_spine import record_event
+
+
+def _resolve_path(value: str | Path) -> Path:
+    path = Path(value)
+    return path.resolve() if path.is_absolute() else (ROOT / path).resolve()
+
+
+def _read_events(event_file: str | Path) -> list[dict]:
+    path = Path(event_file)
+    if not path.is_file():
+        raise FileNotFoundError(f"Execution event ledger is missing: {path}")
+
+    events = []
+    with path.open("r", encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    f"Invalid event JSON at {path}:{line_number}"
+                ) from exc
+            if not isinstance(event, dict):
+                raise ValueError(
+                    f"Invalid event object at {path}:{line_number}"
+                )
+            events.append(event)
+    return events
+
+
+def _verify_execution(
+    *,
+    artifact: dict,
+    artifact_path: Path,
+    artifact_sha256: str,
+    source_target: dict,
+    event_file: str | Path,
+) -> str:
+    execution_event_id = artifact.get("event_id")
+    if not isinstance(execution_event_id, str) or not execution_event_id:
+        raise ValueError("ROUTING_REQUIRES_EXECUTION_EVENT_ID")
+
+    if artifact.get("target_id") != source_target.get("target_id"):
+        raise ValueError("EXECUTOR_ARTIFACT_TARGET_MISMATCH")
+
+    matching = [
+        event for event in _read_events(event_file)
+        if event.get("event_id") == execution_event_id
+    ]
+    if len(matching) != 1:
+        raise ValueError("EXECUTION_EVENT_MISSING_OR_AMBIGUOUS")
+
+    event = matching[0]
+    if event.get("action") != "SEARCH_TARGET_EXECUTED":
+        raise ValueError("PARENT_EVENT_IS_NOT_SEARCH_TARGET_EXECUTED")
+
+    if event.get("target") != source_target.get("target_id"):
+        raise ValueError("EXECUTION_EVENT_TARGET_MISMATCH")
+
+    event_artifact = event.get("evidence")
+    if not isinstance(event_artifact, str) or not event_artifact:
+        raise ValueError("EXECUTION_EVENT_HAS_NO_ARTIFACT_REFERENCE")
+
+    if _resolve_path(event_artifact) != artifact_path:
+        raise ValueError("EXECUTION_EVENT_ARTIFACT_PATH_MISMATCH")
+
+    if event.get("result") != artifact.get("result_status"):
+        raise ValueError("EXECUTION_EVENT_RESULT_STATUS_MISMATCH")
+
+    if event.get("status") != artifact.get("execution_status"):
+        raise ValueError("EXECUTION_EVENT_STATUS_MISMATCH")
+
+    return execution_event_id
+
+
+def route_search_result(
+    *,
+    result: dict | None = None,
+    source_target: dict,
+    target_file: str | Path,
+    event_file: str | Path,
+    source_reference: dict,
+) -> dict:
+    """
+    Verify an executor artifact, route successful source-specific records,
+    and append one routing receipt for every generated child target.
+
+    `result` is retained as a compatibility argument for callers, but the
+    artifact on disk is authoritative.
+    """
+    if source_reference.get("source_kind") != "EXECUTOR_RESULT_ARTIFACT":
+        raise ValueError("ROUTING_SOURCE_KIND_INVALID")
+
+    required = ("artifact_path", "artifact_sha256", "execution_event_id")
+    missing = [key for key in required if key not in source_reference]
+    if missing:
+        raise ValueError(f"ROUTING_SOURCE_REFERENCE_INCOMPLETE: {missing}")
+
+    artifact_path = _resolve_path(source_reference["artifact_path"])
+    if not artifact_path.is_file():
+        raise FileNotFoundError(f"ROUTING_ARTIFACT_MISSING: {artifact_path}")
+
+    artifact_bytes = artifact_path.read_bytes()
+    artifact_sha256 = hashlib.sha256(artifact_bytes).hexdigest()
+    if artifact_sha256 != source_reference["artifact_sha256"]:
+        raise ValueError("ROUTING_ARTIFACT_HASH_MISMATCH")
+
+    artifact = json.loads(artifact_bytes.decode("utf-8"))
+    if not isinstance(artifact, dict):
+        raise ValueError("ROUTING_ARTIFACT_MUST_BE_JSON_OBJECT")
+
+    execution_event_id = _verify_execution(
+        artifact=artifact,
+        artifact_path=artifact_path,
+        artifact_sha256=artifact_sha256,
+        source_target=source_target,
+        event_file=event_file,
+    )
+
+    if source_reference["execution_event_id"] != execution_event_id:
+        raise ValueError("ROUTING_SOURCE_REFERENCE_EVENT_MISMATCH")
+
+    if artifact.get("result_status") not in {"FOUND", "PARTIAL"}:
+        return {
+            "generated": [],
+            "deferred": [],
+            "generated_provenance": [],
+            "routing_receipts": [],
+            "reason": "No successful source results are available to route.",
+        }
+
+    source_results = artifact.get("source_results")
+    if not isinstance(source_results, dict):
+        raise ValueError("ROUTING_REQUIRES_SOURCE_SPECIFIC_RESULTS")
+
+    leads: list[dict] = []
+    person_slots = source_target.get("person_slots") or []
+    record_families = source_target.get("record_families") or []
+    name_variants = source_target.get("name_variants") or []
+
+    person = person_slots[0] if person_slots else ""
+    lens = record_families[0] if record_families else "search_result_breadcrumb"
+
+    for source_name, source_record in source_results.items():
+        if not isinstance(source_record, dict):
+            raise ValueError(f"INVALID_SOURCE_RESULT_RECORD: {source_name}")
+
+        # A failed source is not a negative result and must not create leads.
+        if source_record.get("error") is not None:
+            continue
+
+        records = source_record.get("results")
+        if not isinstance(records, list):
+            raise ValueError(f"INVALID_SOURCE_RESULTS_LIST: {source_name}")
+
+        for result_index, record in enumerate(records):
+            if not isinstance(record, dict):
+                continue
+
+            source_identifier = record.get("url") or record.get("record_id") or ""
+            if not source_identifier:
+                continue
+
+            reference = {
+                "source_kind": "EXECUTOR_RESULT_ARTIFACT",
+                "artifact_path": str(artifact_path.relative_to(ROOT))
+                if artifact_path.is_relative_to(ROOT)
+                else str(artifact_path),
+                "artifact_sha256": artifact_sha256,
+                "source_name": source_name,
+                "result_index": result_index,
+                "execution_event_id": execution_event_id,
+            }
+
+            leads.append({
+                "person_name": person,
+                "lens": lens,
+                "query": artifact.get("query", ""),
+                "status": artifact.get("result_status", ""),
+                "result": record,
+                "breadcrumb_event": execution_event_id,
+                "source_target_id": source_target.get("target_id", ""),
+                "name_variants": name_variants,
+                "source_reference": reference,
+            })
+
+    if not leads:
+        return {
+            "generated": [],
+            "deferred": [],
+            "generated_provenance": [],
+            "routing_receipts": [],
+            "reason": (
+                "No successful structured source results contained "
+                "durable source identifiers."
+            ),
+        }
+
+    routed = orchestrate.generate_search_targets(
+        leads=leads,
+        origin_event=execution_event_id,
+        laws=source_target.get("laws") or [],
+        target_file=target_file,
+        event_file=event_file,
+    )
+
+    receipts = []
+    for provenance in routed["generated_provenance"]:
+        reference = provenance.get("source_reference")
+        if not isinstance(reference, dict):
+            raise ValueError("GENERATED_TARGET_SOURCE_PROVENANCE_MISSING")
+
+        receipt = record_event(
+            agent="SEARCH_ROUTER",
+            action="SEARCH_RESULT_ROUTED",
+            target=provenance["target_id"],
+            laws=source_target.get("laws") or [],
+            search_scope={
+                "artifact_sha256": reference["artifact_sha256"],
+                "artifact_path": reference["artifact_path"],
+                "source_name": reference["source_name"],
+                "result_index": reference["result_index"],
+                "source_target_id": source_target["target_id"],
+                "execution_event_id": execution_event_id,
+            },
+            evidence=reference["artifact_path"],
+            result="SOURCE_LEAD_ROUTED",
+            status="READY_SHADOW",
+            contradiction=(
+                "Search result does not establish identity or historical proof."
+            ),
+            next_action=(
+                "Inspect the underlying source independently before "
+                "attribution or evidentiary use."
+            ),
+            parent_event=execution_event_id,
+            event_class="RESEARCH",
+            event_file=event_file,
+        )
+        receipts.append(receipt)
+
+    routed["routing_receipts"] = receipts
+    return routed
+
+
+if __name__ == "__main__":
+    raise SystemExit(
+        "This module is a library component; use route_search_result()."
+    )

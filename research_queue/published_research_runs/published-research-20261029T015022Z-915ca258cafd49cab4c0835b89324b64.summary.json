@@ -1,0 +1,32 @@
+{
+  "run_id": "20261029T015022Z-915ca258cafd49cab4c0835b89324b64",
+  "run_status": "COMPLETED",
+  "records_written": 6,
+  "interruption_reason": null,
+  "run_timestamp_utc": "20261029T015022Z",
+  "planner": "published_research_plan",
+  "plan_size": 6,
+  "queries_selected": 6,
+  "selected_families": [
+    "joan_published_research",
+    "john_greene_published_research",
+    "richard_smith_published_research",
+    "roger_williams_published_research",
+    "samuel_gorton_crown_and_legal_strategy",
+    "unresolved_williams_identity"
+  ],
+  "sources_requested": [
+    "internet_archive",
+    "library_of_congress"
+  ],
+  "rows_per_source": 10,
+  "dry_run": false,
+  "found_queries": 5,
+  "partial_queries": 1,
+  "no_result_queries": 0,
+  "error_queries": 0,
+  "human_review_required": true,
+  "evidence_promotion_performed": false,
+  "note": "Publication/catalog hits are discovery leads only. Errors are not negative findings. Identity cautions must be reviewed. No historical claim or identity is verified by this runner.",
+  "result_file": "published-research-20261029T015022Z-915ca258cafd49cab4c0835b89324b64.jsonl"
+}

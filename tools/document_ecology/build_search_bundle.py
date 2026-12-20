@@ -48,7 +48,7 @@ def build(date: str, output: Path) -> tuple[Path, Path]:
                 "node": node,
                 "question": level["question"],
                 "record_families": level["record_families"],
-                "status": "PENDING_HUMAN_REVIEW",
+                "status": "UNRESOLVED",
                 "search_scope": "Repository, date range, jurisdiction, and exact record family must be recorded before a negative result is accepted.",
             })
     output.mkdir(parents=True, exist_ok=True)
@@ -58,7 +58,7 @@ def build(date: str, output: Path) -> tuple[Path, Path]:
     lines = [
         f"# Document Ecology Search Bundle — {date}",
         "",
-        "**Status:** PENDING_HUMAN_REVIEW. This is a search map, not evidence or a claim.",
+        "**Status:** UNRESOLVED. This is a search map, not evidence or a claim.",
         "**Center:** Joan Greene in the March 1682 deed.",
         "",
         "## How to use this bundle",

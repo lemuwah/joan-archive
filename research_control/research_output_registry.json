@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "registry_version": "1.0.0",
+  "description": "Approved research-output locations for preservation. This registry defines eligible research artifacts, not evidentiary status.",
+  "selection": {
+    "mode": "tracked_changes_and_untracked_files",
+    "base": "HEAD",
+    "include_untracked": true,
+    "record_deletions": true,
+    "include_ignored": false
+  },
+  "limits": {
+    "max_file_size_bytes": 90000000
+  },
+  "archive": {
+    "manifest_name": "_daily_research_manifest.json",
+    "format": "tar.gz",
+    "hash_algorithm": "sha256"
+  },
+  "artifacts": [
+    {
+      "id": "daily_sweep",
+      "path": "research_queue/daily_sweep",
+      "kind": "research_output"
+    },
+    {
+      "id": "agent_runs",
+      "path": "research_queue/agent_runs",
+      "kind": "research_output"
+    },
+    {
+      "id": "finding_runs",
+      "path": "research_queue/finding_runs",
+      "kind": "research_output"
+    },
+    {
+      "id": "document_ecology",
+      "path": "research_queue/document_ecology",
+      "kind": "research_output"
+    },
+    {
+      "id": "network_trace_runs",
+      "path": "research_queue/network_trace_runs",
+      "kind": "research_output"
+    },
+    {
+      "id": "published_research_runs",
+      "path": "research_queue/published_research_runs",
+      "kind": "research_output"
+    },
+    {
+      "id": "public_steward",
+      "path": "research_queue/public_steward",
+      "kind": "audit_output"
+    },
+    {
+      "id": "search_targets",
+      "path": "research_queue/SEARCH_TARGETS.yml",
+      "kind": "research_control_record"
+    },
+    {
+      "id": "research_events",
+      "path": "research_queue/research_events.jsonl",
+      "kind": "research_control_record"
+    },
+    {
+      "id": "found_artifacts",
+      "path": "research_control/found_artifacts.jsonl",
+      "kind": "research_control_record"
+    },
+    {
+      "id": "relationships",
+      "path": "research_control/relationships.jsonl",
+      "kind": "research_control_record"
+    },
+    {
+      "id": "recovered_page_versions",
+      "path": "data/research/recovered_page_versions",
+      "kind": "preserved_research_source"
+    }
+  ],
+  "excluded_operational_state": [
+    {
+      "path": "data/research/synthesis_pair.lock",
+      "reason": "Live coordination lock; not a research result."
+    }
+  ]
+}

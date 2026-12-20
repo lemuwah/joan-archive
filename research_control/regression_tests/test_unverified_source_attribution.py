@@ -16,8 +16,15 @@ import orchestrate
 def main() -> None:
     lead = {
         "person_name": "Joan Greene",
-        "lens": "narragansett_indigenous_context",
-        "query": '"Joan Greene" Narragansett kinship',
+        "lens": "indigenous_history_land_authority_records",
+        "discovery_source_text": (
+            '**Joan Greene** — wife, identity not independently established'
+        ),
+        "discovery_atom": "Joan Greene",
+        "discovery_field": "documented_associates",
+        "discovery_status": "UNRESOLVED",
+        "relationship_context": "wife, identity not independently established",
+        "query": '"Joan Greene" ("Narragansett" OR "sachem" OR "Indian land" OR "Indian deed")',
         "result": {
             "title": "The arena of life: the dynamics of ecology",
             "url": "https://example.org/unrelated-catalog-record",
@@ -30,6 +37,7 @@ def main() -> None:
 
     def capture_target(*args, **kwargs):
         target = {
+            "target_id": "TEST-TARGET-001",
             "question": kwargs.get("question", ""),
             "reason": kwargs.get("reason", ""),
             "person_slots": kwargs.get("person_slots", []),
@@ -77,11 +85,22 @@ def main() -> None:
     assert target["status"] == "READY_SHADOW"
     assert result["generated"], "Generated targets should remain visible to callers"
 
+    provenance = result["generated_provenance"][0]
+
+    assert provenance["discovery_source_text"] == lead["discovery_source_text"]
+    assert provenance["discovery_atom"] == lead["discovery_atom"]
+    assert provenance["discovery_field"] == lead["discovery_field"]
+    assert provenance["discovery_status"] == lead["discovery_status"]
+    assert provenance["relationship_context"] == lead["relationship_context"]
+
+    assert provenance["target_id"] == target["target_id"]
+    assert "person_slots" not in provenance
+    assert "record_families" not in provenance
+
     print("PASS: source lead preserved with URL and original search context")
     print("PASS: searched person is not automatically assigned to the source")
     print("PASS: originating lens is not automatically assigned as record family")
+    print("PASS: original discovery provenance survives target generation")
     print("PASS: target remains READY_SHADOW")
-
-
 if __name__ == "__main__":
     main()

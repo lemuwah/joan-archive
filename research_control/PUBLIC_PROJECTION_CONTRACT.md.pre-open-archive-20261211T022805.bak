@@ -1,0 +1,247 @@
+# Public Research Projection Contract
+
+Status: DESIGN CONTRACT — implementation not yet authorized by this document alone.
+
+## 1. Purpose
+
+The public Research Hub presents an honest, evolving account of the
+Joan Archive's research without exposing unrestricted internal research
+material.
+
+Stewie's authority to investigate and update working interpretations
+is separate from authority to disclose information publicly.
+
+The governing principles are:
+
+- Free rein finding.
+- Caution in claiming.
+- No emailing outside the hub.
+- Truth above speed.
+- Evidence above attachment.
+- Revision without erasure.
+- Do no harm to past peoples or future descendants.
+
+## 2. Separate responsibilities
+
+The system has three distinct responsibilities:
+
+1. Research history:
+   The authoritative append-only history of working interpretations.
+2. Publication decisions:
+   An append-only record of decisions about whether particular material
+   may enter the public projection.
+3. Public projection:
+   A limited, generated representation intended for public display.
+
+The public projection is not the authoritative research ledger.
+It must never modify, replace, or silently rewrite research history.
+
+The existing interpretation-event schema and engine remain unchanged
+unless separately authorized.
+
+## 3. Publication classifications
+
+Every proposed public item must have an explicit publication decision.
+
+### AUTO_PUBLIC
+
+Permitted only when all applicable public-safety checks pass.
+
+Stewie may publish ordinary research updates without individual
+human approval when the content:
+
+- Concerns ethically publishable, publicly accessible research.
+- Contains no known sensitive personal or community information.
+- Does not disclose private, restricted, or improperly obtained material.
+- Does not imply permission to reproduce material merely because
+  it can be viewed.
+- Preserves uncertainty and distinguishes interpretation from fact.
+- Uses source references and wording appropriate for public display.
+
+AUTO_PUBLIC is a publication classification, not an evidence status.
+
+### HUMAN_REVIEW_REQUIRED
+
+The default when classification is uncertain, incomplete, or ambiguous.
+
+The item remains outside the public projection until reviewed.
+
+### APPROVED_FOR_PUBLICATION
+
+Requires explicit human approval for the specific material and scope.
+
+Approval does not establish historical truth, grant third-party rights,
+or override law, consent, or community restrictions.
+
+### WITHHELD
+
+The material is not included in the public projection.
+
+A public placeholder must not reveal the withheld information or
+unnecessarily reveal that sensitive information exists.
+
+### WITHDRAWN
+
+The item is removed from the current public projection.
+
+Withdrawal must preserve an internal append-only decision record.
+It must not silently erase the original research history.
+
+Because public repositories preserve commit history and copies may
+persist, withdrawal cannot guarantee that previously published
+material has disappeared.
+
+## 4. Sensitive-material safeguards
+
+Require human review before publishing material involving:
+
+- Indigenous community knowledge, sovereignty, governance, or
+  culturally sensitive information.
+- Living people or identifiable descendants where disclosure
+  could cause harm.
+- Private correspondence or private research packets.
+- Restricted or access-controlled sources.
+- Sensitive personal information.
+- Uncertain publication rights or unclear ethical authority.
+- Any material Stewie cannot confidently classify.
+
+Public availability alone does not establish ethical permission
+to disclose, reproduce, or redistribute material.
+
+The consent gate and applicable source rights must continue to apply.
+
+## 5. Fail-closed behavior
+
+The projection generator must:
+
+- Exclude items without an explicit publication classification.
+- Exclude HUMAN_REVIEW_REQUIRED, WITHHELD, and unresolved items.
+- Reject unknown publication classifications.
+- Reject missing or invalid approval evidence when approval is required.
+- Never infer approval from silence, prior publication, or source access.
+- Never promote a working interpretation to a verified historical claim.
+- Never modify the source interpretation ledger.
+- Report excluded items without printing sensitive contents.
+- Stop safely when validation fails.
+
+An error must not result in a broader or less restricted publication.
+
+## 6. Public projection data minimization
+
+The generator must construct public records from an explicit allowlist.
+
+It must not copy entire internal event records.
+
+Public records may include, when appropriate:
+
+- Stable public interpretation identifier.
+- Working status.
+- Public-safe interpretation wording.
+- Public-safe explanation of the assessment.
+- Public-safe supporting and contradicting summaries.
+- Public-safe alternatives and uncertainty.
+- Publicly appropriate source references.
+- Next research question.
+- Public revision date and revision history.
+- Appropriate attribution and provenance.
+
+Do not expose internal session identifiers, private notes, restricted
+source locations, private correspondence, or sensitive personal details.
+
+Every free-text field must be evaluated for publication safety.
+A safe status does not make unsafe explanatory text safe.
+
+## 7. Append-only publication decisions
+
+Publication decisions must have their own auditable history.
+
+Each decision must identify:
+
+- The interpretation and event concerned.
+- The classification or action.
+- The reason.
+- The material and scope covered.
+- The decision-maker or automated rule.
+- The timestamp.
+- Any required human approval reference.
+- The previous decision where applicable.
+
+A new decision must not overwrite an earlier decision.
+
+Approval for one item, version, or scope must not silently authorize
+other items, later revisions, or broader disclosure.
+
+## 8. Evidence and interpretation boundaries
+
+Publication classification does not establish historical truth.
+
+SUPPORTED, CONTRADICTED, and UNRESOLVED remain working interpretation
+statuses.
+
+The projection must preserve the distinction between:
+
+- Discovery lead.
+- Located source.
+- Inspected source.
+- Literal observation or transcription.
+- Interpretation.
+- Working finding.
+- Evidence-supported historical claim.
+- Public-facing conclusion.
+
+No search result, OCR, AI transcription, catalog description,
+or agent consensus may be promoted to verified primary evidence
+through publication.
+
+## 9. Public history and corrections
+
+The public hub should make visible:
+
+- What the current working interpretation says.
+- Why it currently holds that status.
+- What supports and contradicts it.
+- What remains uncertain.
+- What alternatives remain possible.
+- What changed and why.
+- What should be investigated next.
+
+It must not conceal contradictions to make a cleaner narrative.
+
+When a public item is corrected, superseded, or withdrawn, the current
+projection must reflect the decision without silently rewriting
+the underlying research history.
+
+## 10. Testing requirements
+
+Before connection to live research, tests must establish that:
+
+- Safe synthetic updates can be published automatically.
+- Sensitive synthetic updates are held.
+- Missing and unknown classifications fail closed.
+- Approval applies only to its recorded scope.
+- Withdrawal removes an item from the current projection.
+- Prior research events remain unchanged.
+- Public output contains only allowlisted fields.
+- Unsafe text cannot bypass publication classification.
+- Contradictions, alternatives, and uncertainty remain visible.
+- No publication action promotes evidence status.
+- The public page reads only the generated projection.
+
+Tests must use synthetic material and temporary files.
+They must not write to the production interpretation ledger.
+
+## 11. Implementation boundary
+
+This contract does not authorize:
+
+- Changing the existing interpretation-event schema.
+- Moving or deleting existing research records.
+- Publishing the existing interpretation ledger.
+- Changing the consent gate or governing laws.
+- Enabling the daily research sweep.
+- External contact, submissions, purchases, or commitments.
+
+Those changes require separate inspection, authorization, and testing.
+
+The public projection must remain subordinate to the Joan Archive's
+governing laws, evidence standards, consent rules, and ethical duties.

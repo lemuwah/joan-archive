@@ -1,0 +1,479 @@
+#!/usr/bin/env python3
+"""Append-only publication decisions for the Joan Archive."""
+
+from __future__ import annotations
+
+import fcntl
+import importlib.util
+import json
+import os
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+SCHEMA_PATH = (
+    ROOT / "research_control/schemas/publication_decision_event.schema.json"
+)
+DEFAULT_LEDGER = ROOT / "research_control/publication_decisions.jsonl"
+DEFAULT_INTERPRETATION_LEDGER = (
+    ROOT / "research_control/interpretation_events.jsonl"
+)
+
+EVENT_ID = re.compile(r"^PUB-EVT-[0-9a-f]{12}$")
+DECISION_ID = re.compile(r"^PUBDEC-[0-9a-f]{12}$")
+
+CLASSIFICATIONS = {
+    "AUTO_PUBLIC",
+    "HUMAN_REVIEW_REQUIRED",
+    "APPROVED_FOR_PUBLICATION",
+    "WITHHELD",
+    "WITHDRAWN",
+}
+
+_APPEND_EVENT_PATH = ROOT / "research_control/tools/append_event.py"
+_SPEC = importlib.util.spec_from_file_location(
+    "joan_archive_publication_schema_validator",
+    _APPEND_EVENT_PATH,
+)
+if _SPEC is None or _SPEC.loader is None:
+    raise RuntimeError("Could not load the shared schema validator.")
+
+_APPEND_MODULE = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_APPEND_MODULE)
+
+_INTERPRETATION_MODULE_PATH = (
+    ROOT / "tools/research_control/interpretation_events.py"
+)
+_INTERPRETATION_SPEC = importlib.util.spec_from_file_location(
+    "joan_archive_publication_interpretation_events",
+    _INTERPRETATION_MODULE_PATH,
+)
+if _INTERPRETATION_SPEC is None or _INTERPRETATION_SPEC.loader is None:
+    raise RuntimeError("Could not load the interpretation history engine.")
+
+_INTERPRETATION_MODULE = importlib.util.module_from_spec(
+    _INTERPRETATION_SPEC
+)
+_INTERPRETATION_SPEC.loader.exec_module(_INTERPRETATION_MODULE)
+
+
+def _schema_errors(record: dict) -> list[str]:
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    return _APPEND_MODULE.validate(record, schema)
+
+
+def _read_records(ledger: Path) -> list[dict]:
+    if not ledger.exists():
+        return []
+
+    records = []
+    for line_number, line in enumerate(
+        ledger.read_text(encoding="utf-8").splitlines(), 1
+    ):
+        if not line.strip():
+            continue
+
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"Invalid publication history at line "
+                f"{line_number}: {exc}"
+            ) from exc
+
+        if not isinstance(record, dict):
+            raise ValueError(
+                f"Publication history line {line_number} is not an object."
+            )
+
+        records.append(record)
+
+    return records
+
+
+def _interpretation_events(ledger: Path) -> dict[str, dict]:
+    """Load validated interpretation history indexed by event ID."""
+    history = _INTERPRETATION_MODULE.load_history(ledger)
+    return {record["event_id"]: record for record in history}
+
+
+def _validate_event(record: dict) -> None:
+    if not isinstance(record, dict):
+        raise ValueError("Publication decision must be an object.")
+
+    errors = _schema_errors(record)
+    if errors:
+        raise ValueError(
+            "Invalid publication decision: " + "; ".join(errors)
+        )
+
+    if not EVENT_ID.fullmatch(record["event_id"]):
+        raise ValueError("Invalid publication event_id.")
+
+    if not DECISION_ID.fullmatch(record["decision_id"]):
+        raise ValueError("Invalid publication decision_id.")
+
+
+def _validate_interpretation_reference(
+    record: dict,
+    interpretation_events: dict[str, dict],
+) -> None:
+    event_id = record["interpretation_event_id"]
+    interpretation = interpretation_events.get(event_id)
+
+    if interpretation is None:
+        raise ValueError(
+            f"Publication decision references missing interpretation "
+            f"event {event_id}."
+        )
+
+    if interpretation["interpretation_id"] != record["interpretation_id"]:
+        raise ValueError(
+            "Publication decision interpretation_id does not match "
+            "the referenced interpretation event."
+        )
+
+
+def _validate_approval(record: dict) -> None:
+    classification = record["new_classification"]
+    action = record["action"]
+    approval = record["approval"]
+
+    if classification == "APPROVED_FOR_PUBLICATION":
+        if action != "APPROVAL_GRANTED":
+            raise ValueError(
+                "APPROVED_FOR_PUBLICATION requires APPROVAL_GRANTED."
+            )
+
+        if record["provenance"]["actor_type"] != "HUMAN":
+            raise ValueError(
+                "Publication approval requires HUMAN provenance."
+            )
+
+        if not approval["approval_reference"].strip():
+            raise ValueError("Approval reference must not be empty.")
+
+        if not approval["approved_by"].strip():
+            raise ValueError("Approval decision-maker must not be empty.")
+
+        if approval["content_digest"] != record["content_digest"]:
+            raise ValueError(
+                "Approval digest does not match decision content digest."
+            )
+
+        if approval["content_scope"] != record["content_scope"]:
+            raise ValueError(
+                "Approval scope does not exactly match decision scope."
+            )
+
+    elif action == "APPROVAL_GRANTED":
+        raise ValueError(
+            "APPROVAL_GRANTED must set APPROVED_FOR_PUBLICATION."
+        )
+
+
+def _validate_transition(
+    record: dict,
+    previous: dict | None,
+) -> None:
+    action = record["action"]
+    classification = record["new_classification"]
+
+    if classification not in CLASSIFICATIONS:
+        raise ValueError("Unknown publication classification.")
+
+    if previous is None:
+        if action != "CLASSIFICATION_RECORDED":
+            raise ValueError(
+                "First decision event must use CLASSIFICATION_RECORDED."
+            )
+        if record["previous_event_id"] != "":
+            raise ValueError(
+                "First decision event must have an empty predecessor."
+            )
+        if record["previous_classification"] != "NONE":
+            raise ValueError(
+                "First decision event must use previous_classification NONE."
+            )
+        return
+
+    if record["previous_event_id"] != previous["event_id"]:
+        raise ValueError(
+            "Publication event does not reference the immediately "
+            "preceding event."
+        )
+
+    if record["previous_classification"] != previous["new_classification"]:
+        raise ValueError(
+            "previous_classification does not match the preceding event."
+        )
+
+    if action == "CLASSIFICATION_RECORDED":
+        raise ValueError(
+            "CLASSIFICATION_RECORDED is only valid for a first event."
+        )
+
+    if action == "APPROVAL_GRANTED":
+        if previous["new_classification"] != "HUMAN_REVIEW_REQUIRED":
+            raise ValueError(
+                "Approval must follow HUMAN_REVIEW_REQUIRED."
+            )
+
+    elif action == "WITHDRAWAL_RECORDED":
+        if classification != "WITHDRAWN":
+            raise ValueError(
+                "WITHDRAWAL_RECORDED must set WITHDRAWN."
+            )
+        if previous["new_classification"] == "WITHDRAWN":
+            raise ValueError(
+                "An already withdrawn decision cannot be withdrawn again."
+            )
+
+    elif action == "REASSESSED":
+        if classification in {"APPROVED_FOR_PUBLICATION", "WITHDRAWN"}:
+            raise ValueError(
+                "Reassessment cannot grant approval or record withdrawal."
+            )
+
+    else:
+        raise ValueError(f"Unsupported publication action: {action}")
+
+
+def _validate_history(
+    records: list[dict],
+    interpretation_ledger: Path = DEFAULT_INTERPRETATION_LEDGER,
+) -> dict[str, dict]:
+    """Validate all publication events and return each decision's latest."""
+    interpretation_events = _interpretation_events(
+        Path(interpretation_ledger)
+    )
+
+    seen_event_ids = set()
+    latest: dict[str, dict] = {}
+
+    for index, record in enumerate(records, 1):
+        try:
+            _validate_event(record)
+            _validate_interpretation_reference(
+                record,
+                interpretation_events,
+            )
+            _validate_approval(record)
+        except (ValueError, KeyError) as exc:
+            raise ValueError(
+                f"Invalid existing publication history at event "
+                f"{index}: {exc}"
+            ) from exc
+
+        event_id = record["event_id"]
+        decision_id = record["decision_id"]
+
+        if event_id in seen_event_ids:
+            raise ValueError(
+                f"Duplicate publication event_id: {event_id}"
+            )
+        seen_event_ids.add(event_id)
+
+        previous = latest.get(decision_id)
+
+        if previous is not None:
+            if (
+                record["interpretation_id"]
+                != previous["interpretation_id"]
+            ):
+                raise ValueError(
+                    "A publication decision cannot change interpretation_id."
+                )
+
+        try:
+            _validate_transition(record, previous)
+        except ValueError as exc:
+            raise ValueError(
+                f"Invalid transition at publication event {event_id}: {exc}"
+            ) from exc
+
+        latest[decision_id] = record
+
+    return latest
+
+
+def load_history(
+    ledger: Path = DEFAULT_LEDGER,
+    interpretation_ledger: Path = DEFAULT_INTERPRETATION_LEDGER,
+) -> list[dict]:
+    """Read and validate the complete publication decision history."""
+    records = _read_records(Path(ledger))
+    _validate_history(records, Path(interpretation_ledger))
+    return records
+
+
+def current_state(
+    ledger: Path = DEFAULT_LEDGER,
+    interpretation_ledger: Path = DEFAULT_INTERPRETATION_LEDGER,
+) -> dict[str, dict]:
+    """Return the latest event for each publication decision."""
+    records = load_history(ledger, interpretation_ledger)
+    return _validate_history(records, Path(interpretation_ledger))
+
+
+def append_decision(
+    record: dict,
+    ledger: Path = DEFAULT_LEDGER,
+    interpretation_ledger: Path = DEFAULT_INTERPRETATION_LEDGER,
+) -> None:
+    """Validate and append one decision without rewriting prior history."""
+    ledger = Path(ledger)
+    interpretation_ledger = Path(interpretation_ledger)
+
+    _validate_event(record)
+
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = ledger.with_name(ledger.name + ".lock")
+
+    with lock_path.open("a", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+
+        try:
+            records = _read_records(ledger)
+            latest = _validate_history(records, interpretation_ledger)
+
+            if any(
+                existing["event_id"] == record["event_id"]
+                for existing in records
+            ):
+                raise ValueError(
+                    f"Duplicate publication event_id: {record['event_id']}"
+                )
+
+            if any(
+                existing["decision_id"] == record["decision_id"]
+                and existing["event_id"] == record["event_id"]
+                for existing in records
+            ):
+                raise ValueError(
+                    f"Duplicate publication event: {record['event_id']}"
+                )
+
+            interpretation_events = _interpretation_events(
+                interpretation_ledger
+            )
+            _validate_interpretation_reference(
+                record,
+                interpretation_events,
+            )
+            _validate_approval(record)
+
+            previous = latest.get(record["decision_id"])
+
+            if previous is not None:
+                if (
+                    record["interpretation_id"]
+                    != previous["interpretation_id"]
+                ):
+                    raise ValueError(
+                        "A publication decision cannot change interpretation_id."
+                    )
+
+            _validate_transition(record, previous)
+
+            encoded = (
+                json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n"
+            ).encode("utf-8")
+
+            descriptor = os.open(
+                ledger,
+                os.O_WRONLY | os.O_CREAT | os.O_APPEND,
+                0o644,
+            )
+            try:
+                with os.fdopen(descriptor, "ab", closefd=False) as handle:
+                    handle.write(encoded)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+            finally:
+                os.close(descriptor)
+
+        finally:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+
+
+def is_currently_publishable(
+    decision_record: dict,
+    interpretation_ledger: Path = DEFAULT_INTERPRETATION_LEDGER,
+) -> bool:
+    """Check status and interpretation freshness, not content safety.
+
+    This function does not classify sensitive content or grant rights.
+    It only checks whether the supplied decision is current and carries
+    a publication-eligible classification.
+    """
+    if not isinstance(decision_record, dict):
+        return False
+
+    if decision_record.get("new_classification") not in {
+        "AUTO_PUBLIC",
+        "APPROVED_FOR_PUBLICATION",
+    }:
+        return False
+
+    try:
+        events = _interpretation_events(Path(interpretation_ledger))
+    except (ValueError, OSError):
+        return False
+
+    current = events.get(
+        decision_record.get("interpretation_event_id")
+    )
+    if current is None:
+        return False
+
+    if current["interpretation_id"] != decision_record.get(
+        "interpretation_id"
+    ):
+        return False
+
+    latest_for_interpretation = [
+        event
+        for event in events.values()
+        if event["interpretation_id"] == current["interpretation_id"]
+    ]
+
+    if not latest_for_interpretation:
+        return False
+
+    # The interpretation engine validates append order; the final matching
+    # event in the ledger is its current state.
+    try:
+        history = _INTERPRETATION_MODULE.load_history(
+            Path(interpretation_ledger)
+        )
+    except (ValueError, OSError):
+        return False
+
+    latest = next(
+        (
+            event
+            for event in reversed(history)
+            if event["interpretation_id"] == current["interpretation_id"]
+        ),
+        None,
+    )
+
+    if latest is None or latest["event_id"] != current["event_id"]:
+        return False
+
+    if decision_record["new_classification"] == "APPROVED_FOR_PUBLICATION":
+        approval = decision_record.get("approval", {})
+        return (
+            approval.get("content_digest")
+            == decision_record.get("content_digest")
+            and approval.get("content_scope")
+            == decision_record.get("content_scope")
+            and bool(approval.get("approval_reference", "").strip())
+            and bool(approval.get("approved_by", "").strip())
+            and decision_record.get("provenance", {}).get("actor_type")
+            == "HUMAN"
+        )
+
+    return True

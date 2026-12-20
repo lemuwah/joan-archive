@@ -1,0 +1,101 @@
+"""Read-only planning utilities for Stewie's research decision engine."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+
+REQUIRED_RESEARCH_FIELDS = (
+    "question",
+    "reason",
+    "person_slots",
+    "jurisdictions",
+    "record_families",
+    "date_range",
+    "name_variants",
+    "source_identifier",
+    "origin_event",
+)
+
+
+def build_batch_plan(targets, batch_size=25):
+    """Create deterministic, read-only batches with explicit coverage."""
+    if not isinstance(targets, list):
+        raise ValueError("Targets must be a list.")
+    if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size < 1:
+        raise ValueError("batch_size must be a positive integer.")
+
+    seen = set()
+    documents = []
+    control_targets = []
+    quarantined_targets = []
+
+    for target in targets:
+        if not isinstance(target, dict):
+            raise ValueError("Every target must be an object.")
+
+        target_id = target.get("target_id")
+        if not isinstance(target_id, str) or not target_id.strip():
+            raise ValueError("Every target must have a valid target_id.")
+        if target_id in seen:
+            raise ValueError(f"Duplicate target_id: {target_id}")
+        seen.add(target_id)
+
+        target_type = target.get("target_type")
+        if target_type == "DOCUMENT":
+            documents.append(target)
+        elif target_type == "SYSTEM_TEST":
+            control_targets.append(target)
+        else:
+            quarantined_targets.append({
+                "target_id": target_id,
+                "target_type": target_type,
+                "reason": "Unrecognized target_type; excluded from research assessment.",
+            })
+
+    documents.sort(key=lambda item: item["target_id"])
+
+    batches = []
+    for offset in range(0, len(documents), batch_size):
+        batch_number = len(batches) + 1
+        items = []
+
+        for target in documents[offset:offset + batch_size]:
+            canonical = json.dumps(
+                target, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+            )
+            missing_fields = [
+                field for field in REQUIRED_RESEARCH_FIELDS
+                if target.get(field) in (None, "", [], {})
+            ]
+            items.append({
+                "target_id": target["target_id"],
+                "target_sha256": hashlib.sha256(
+                    canonical.encode("utf-8")
+                ).hexdigest(),
+                "missing_fields": missing_fields,
+                "target": target,
+            })
+
+        batches.append({
+            "batch_id": f"ASSESS-{batch_number:03d}",
+            "items": items,
+        })
+
+    return {
+        "mode": "READ_ONLY",
+        "batch_size": batch_size,
+        "input_count": len(targets),
+        "research_target_count": len(documents),
+        "control_target_count": len(control_targets),
+        "quarantined_target_count": len(quarantined_targets),
+        "assessed_target_count": sum(
+            len(batch["items"]) for batch in batches
+        ),
+        "batches": batches,
+        "control_targets": [
+            target["target_id"] for target in control_targets
+        ],
+        "quarantined_targets": quarantined_targets,
+    }

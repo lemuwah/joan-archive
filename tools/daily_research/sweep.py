@@ -20,18 +20,26 @@ ROOT = Path(__file__).resolve().parents[2]
 PEOPLE_DIR = ROOT / "people"
 DEFAULT_OUTPUT = ROOT / "research_queue" / "daily_sweep"
 
+# Lenses are discovery vocabularies for locating potentially relevant records.
+# They do not describe the searched person, establish identity or status, or
+# assign a source to a record family. Historical terminology is retrieval
+# vocabulary only; any interpretation requires independent source assessment.
 LENSES = {
-    "irish_scottish_migration": [
-        "Irish", "Ireland", "Ulster", "Scotland", "Scottish", "Donegal", "servant"
+    "migration_mobility_records": [
+        "emigrant", "immigrant", "passenger", "passage", "transported",
+        "arrival", "departure", "port", "Irish", "Ireland", "Scottish", "Scotland", "Ulster", "Donegal"
     ],
-    "servant_indentured_status": [
-        "servant", "indentured", "bond servant", "redemptioner", "apprentice", "master"
+    "labor_service_and_contract_records": [
+        "servant", "indentured", "bond servant", "redemptioner", "apprentice",
+        "apprenticeship", "indenture", "term of service", "contract", "wages", "master"
     ],
-    "enslavement_captivity_status": [
-        "enslaved", "slave", "captive", "Negro", "Indian", "mulatto", "redemption"
+    "enslavement_captivity_and_freedom_records": [
+        "enslaved", "slave", "captive", "captivity", "manumission",
+        "emancipation", "freedom", "redemption", "Negro", "mulatto"
     ],
-    "narragansett_indigenous_context": [
-        "Narragansett", "Niantic", "sachem", "kin", "mark", "interpreter", "Indian"
+    "indigenous_history_land_authority_records": [
+        "Narragansett", "Niantic", "sachem", "interpreter", "Indian land",
+        "Indian deed", "land claim", "land boundary", "treaty", "consent"
     ],
     "legal_property_records": [
         "deed", "land evidence", "probate", "will", "court", "testimony", "dower"
@@ -228,7 +236,7 @@ def _parse_documented_associates(
     person: str,
     value: str,
 ):
-    """Extract associate names while preserving relationship wording."""
+    """Extract associate names while preserving original source wording."""
     from discovery_key import EXPLICIT, DiscoveryAtom
 
     atoms: list[DiscoveryAtom] = []
@@ -238,31 +246,32 @@ def _parse_documented_associates(
         if not line:
             continue
 
-        line = line.replace("**", "").strip()
-
-        for segment in line.split(";"):
-            candidate = segment.strip()
+        for raw_segment in _split_associate_text(line, ";"):
+            source_text = raw_segment.strip()
+            candidate = source_text.replace("**", "").strip()
             if not candidate:
                 continue
 
-            match = re.match(r"^(.*?)\s*\((.*?)\)\s*$", candidate)
-            if match:
-                name_part = match.group(1).strip()
-                relationship_context = match.group(2).strip()
-            else:
-                parts = re.split(r"\s+(?:—|–|-)", candidate, maxsplit=1)
-                name_part = parts[0].strip()
-                relationship_context = (
-                    parts[1].strip() if len(parts) > 1 else ""
-                )
+            name_part, relationship_context = _associate_name_and_context(
+                candidate
+            )
 
-            names = [name_part]
-            if re.match(r"^parents(?:\s|$)", relationship_context, re.IGNORECASE):
-                pair = re.match(r"^(.+?)\s+and\s+(.+)$", name_part)
+            names = _split_associate_text(name_part, "+")
+            if re.match(
+                r"^parents(?:\s|$)",
+                relationship_context,
+                re.IGNORECASE,
+            ):
+                pair = re.match(
+                    r"^(.+?)\s+and\s+(.+)$",
+                    name_part,
+                    re.IGNORECASE,
+                )
                 if pair:
                     names = [pair.group(1).strip(), pair.group(2).strip()]
 
             for name in names:
+                name = name.strip()
                 if not name or _is_non_person_associate(name):
                     continue
 
@@ -273,11 +282,76 @@ def _parse_documented_associates(
                         value=name,
                         status=EXPLICIT,
                         relationship_context=relationship_context,
+                        source_text=source_text,
                     )
                 )
 
     return atoms
 
+
+def _split_associate_text(value: str, delimiter: str) -> list[str]:
+    """Split outside parentheses and quoted text."""
+    parts = []
+    start = 0
+    depth = 0
+    quote = None
+    curly_quote_end = None
+
+    for index, char in enumerate(value):
+        if curly_quote_end:
+            if char == curly_quote_end:
+                curly_quote_end = None
+        elif quote:
+            if char == quote:
+                quote = None
+        elif char == '"':
+            quote = '"'
+        elif char == "“":
+            curly_quote_end = "”"
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(0, depth - 1)
+        elif char == delimiter and depth == 0:
+            if delimiter != "+" or (
+                index > 0
+                and index + 1 < len(value)
+                and value[index - 1].isspace()
+                and value[index + 1].isspace()
+            ):
+                parts.append(value[start:index])
+                start = index + 1
+
+    parts.append(value[start:])
+    return parts
+
+
+def _has_relationship_context(value: str) -> bool:
+    """Recognize explicit relationships and identifiable social/legal roles."""
+    relationship_terms = (
+        r"\b(?:wife|husband|spouse|mother|father|parent|son|daughter|"
+        r"brother|sister|in-law|widow|widower|child|grandchild|"
+        r"granddaughter|grandson|witness|co-witness|buyer|seller|"
+        r"executor|administrator|guardian|estate managers?|associate|"
+        r"neighbor|neighbour|parents)\b"
+    )
+    return bool(re.search(relationship_terms, value, re.IGNORECASE))
+
+
+def _associate_name_and_context(candidate: str) -> tuple[str, str]:
+    """Extract clear relationship wording without consuming research leads."""
+    match = re.match(r"^(.*?)\s*\((.*)\)\s*$", candidate)
+    if match:
+        possible_context = match.group(2).strip()
+        if _has_relationship_context(possible_context):
+            return match.group(1).strip(), possible_context
+
+    # A spaced dash introduces context only when its wording is recognizable.
+    parts = re.split(r"\s+(?:—|–|-)\s+", candidate, maxsplit=1)
+    if len(parts) == 2 and _has_relationship_context(parts[1]):
+        return parts[0].strip(), parts[1].strip()
+
+    return candidate.strip(), ""
 
 def _is_non_person_associate(value: str) -> bool:
     """Return True only for clearly non-person associate expressions."""
@@ -421,6 +495,7 @@ def run(args: argparse.Namespace) -> tuple[Path, Path]:
                             "discovery_field": atom.field,
                             "discovery_status": atom.status,
                             "relationship_context": getattr(atom, "relationship_context", ""),
+                            "discovery_source_text": getattr(atom, "source_text", ""),
                             "lens": lens,
                             "query": query,
                             "status": "DRY_RUN" if args.dry_run else "PENDING_HUMAN_REVIEW",

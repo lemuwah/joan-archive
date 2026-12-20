@@ -629,9 +629,23 @@ def generate_search_targets(
         provenance = {"target_id": target["target_id"]}
         if enrollment_event_id:
             provenance["quest_enrollment_event_id"] = enrollment_event_id
+
         source_reference = lead.get("source_reference")
         if isinstance(source_reference, dict):
             provenance["source_reference"] = dict(source_reference)
+
+        # Preserve originating discovery context without treating it as
+        # evidence of identity, relationship, or source relevance.
+        for field in (
+            "discovery_source_text",
+            "discovery_atom",
+            "discovery_field",
+            "discovery_status",
+            "relationship_context",
+        ):
+            if field in lead:
+                provenance[field] = lead[field]
+
         generated_provenance.append(provenance)
 
     deferred = []

@@ -285,3 +285,27 @@ def test_reused_target_returns_canonical_original_record(tmp_path):
     assert stored_targets[0]["origin_event"] == "EVT-original-origin"
     assert event_file.read_bytes() == original_event_bytes
     assert len(read_events(event_file)) == 1
+
+
+def test_mark_target_executed_rejects_ready_shadow_without_changing_registry(
+    tmp_path,
+):
+    target_file = tmp_path / "SEARCH_TARGETS.yml"
+    target = {
+        "target_id": "ST-SHADOW-REFUSAL-001",
+        "status": "READY_SHADOW",
+        "question": "Synthetic target; no historical evidence.",
+    }
+    original = yaml.safe_dump({"targets": [target]}, sort_keys=False)
+    target_file.write_text(original, encoding="utf-8")
+
+    with pytest.raises(
+        ValueError,
+        match="TARGET_STATUS_TRANSITION_BLOCKED",
+    ):
+        search_targets.mark_target_executed(
+            target["target_id"],
+            target_file=target_file,
+        )
+
+    assert target_file.read_text(encoding="utf-8") == original

@@ -146,7 +146,7 @@ def make_sweep_record(index: int) -> dict:
             else f"Test Person {index:04d}"
         ),
         "lens": (
-            "narragansett_indigenous_context"
+            "indigenous_history_land_authority_records"
             if critical
             else "test_lens"
         ),
