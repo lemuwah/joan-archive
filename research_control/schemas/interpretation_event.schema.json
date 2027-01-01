@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "joan-archive/research-control/interpretation-event.schema.json",
+  "title": "Joan Archive Interpretation Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "interpretation_id",
+    "timestamp",
+    "action",
+    "previous_event_id",
+    "previous_status",
+    "new_status",
+    "interpretation",
+    "reason",
+    "supporting_basis",
+    "contradicting_basis",
+    "alternative_interpretations",
+    "uncertainty",
+    "claim_refs",
+    "evidence_refs",
+    "source_refs",
+    "next_test",
+    "provenance"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "pattern": "^INT-EVT-[0-9a-f]{12}$"
+    },
+    "interpretation_id": {
+      "type": "string",
+      "pattern": "^INT-[0-9a-f]{12}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "ASSESSMENT_RECORDED",
+        "REOPENED"
+      ]
+    },
+    "previous_event_id": {
+      "type": "string"
+    },
+    "previous_status": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "UNRESOLVED",
+        "SUPPORTED",
+        "CONTRADICTED"
+      ]
+    },
+    "new_status": {
+      "type": "string",
+      "enum": [
+        "UNRESOLVED",
+        "SUPPORTED",
+        "CONTRADICTED"
+      ]
+    },
+    "interpretation": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "supporting_basis": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "contradicting_basis": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "alternative_interpretations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "uncertainty": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "claim_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "next_test": {
+      "type": "string"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor_type",
+        "actor",
+        "platform",
+        "recorded_at"
+      ],
+      "properties": {
+        "actor_type": {
+          "type": "string",
+          "enum": [
+            "HUMAN",
+            "AI",
+            "SYSTEM"
+          ]
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session": {
+          "type": "string"
+        },
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

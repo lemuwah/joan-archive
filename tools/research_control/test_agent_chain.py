@@ -26,7 +26,7 @@ def write_events(events):
     return Path(temp.name)
 
 
-def test_with_events(label, events, candidate, expected):
+def check_with_events(label, events, candidate, expected):
     original = agent_chain.EVENT_FILE
 
     try:
@@ -71,7 +71,7 @@ def main():
     candidate = "CANDIDATE-CHAIN-TEST"
 
     # Attack 1: labels are missing actual events.
-    test_with_events(
+    check_with_events(
         "no agent events",
         [],
         candidate,
@@ -79,7 +79,7 @@ def main():
     )
 
     # Attack 2: all four agents exist, but are not linked.
-    test_with_events(
+    check_with_events(
         "unlinked four-agent labels",
         [
             event("E1", "EXPLORER", candidate),
@@ -92,7 +92,7 @@ def main():
     )
 
     # Attack 3: broken parent link.
-    test_with_events(
+    check_with_events(
         "broken parent chain",
         [
             event("E1", "EXPLORER", candidate),
@@ -116,7 +116,7 @@ def main():
 
     events[2]["laws"] = broken_laws
 
-    test_with_events(
+    check_with_events(
         "missing Law in Hostile Review",
         events,
         candidate,
@@ -124,7 +124,7 @@ def main():
     )
 
     # Legitimate complete chain.
-    test_with_events(
+    check_with_events(
         "complete four-agent chain",
         [
             event("E1", "EXPLORER", candidate),

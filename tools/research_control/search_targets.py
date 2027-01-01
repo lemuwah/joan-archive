@@ -16,6 +16,42 @@ TARGET_FILE = ROOT / "research_queue" / "SEARCH_TARGETS.yml"
 EVENT_ID_PATTERN = re.compile(r"^EVT-[0-9a-f]{12}$")
 
 
+def read_targets(target_file=None):
+    """Read and validate the target registry without modifying it."""
+    path = Path(target_file) if target_file else TARGET_FILE
+
+    if not path.is_file():
+        raise FileNotFoundError(f"TARGET_FILE_NOT_FOUND: {path}")
+
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid target registry YAML: {path}") from exc
+
+    if not isinstance(data, dict):
+        raise ValueError("Target registry must contain a YAML object.")
+
+    targets = data.get("targets")
+    if not isinstance(targets, list):
+        raise ValueError("Target registry must contain a targets list.")
+
+    seen = set()
+    for index, target in enumerate(targets):
+        if not isinstance(target, dict):
+            raise ValueError(f"Target at index {index} must be an object.")
+
+        target_id = target.get("target_id")
+        if not isinstance(target_id, str) or not target_id.strip():
+            raise ValueError(f"Target at index {index} has no valid target_id.")
+
+        if target_id in seen:
+            raise ValueError(f"Duplicate target_id in registry: {target_id}")
+
+        seen.add(target_id)
+
+    return targets
+
+
 def _event_exists(event_file: Path, expected: dict) -> bool:
     """Find an identical target-creation event without rewriting event history."""
     if not event_file.exists():
