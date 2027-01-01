@@ -10,10 +10,17 @@ from __future__ import annotations
 import argparse
 import base64
 from contextlib import contextmanager
-import fcntl
+import errno
 import hashlib
 import json
 import os
+import time
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
+
 import re
 import sys
 import tempfile
@@ -31,15 +38,41 @@ def synthesis_lock_path() -> Path:
 
 @contextmanager
 def synthesis_process_lock():
-    """Serialize cooperating synthesis operations on Linux."""
+    """Serialize cooperating synthesis operations across processes."""
     path = synthesis_lock_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+    if os.name == "nt":
+        with path.open("a+b") as handle:
+            # Windows byte-range locking requires a byte to lock.
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write(b"\0")
+                handle.flush()
+                os.fsync(handle.fileno())
+
+            handle.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno != errno.EACCES:
+                        raise
+                    time.sleep(0.1)
+
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        with path.open("a+") as handle:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def transaction_journal_path() -> Path:
@@ -101,7 +134,10 @@ def write_jsonl(path: Path, records: dict[str, dict]) -> None:
 
 
 def _fsync_directory(directory: Path) -> None:
-    """Persist directory-entry changes after filesystem mutations."""
+    """Persist directory-entry changes where directory fsync is supported."""
+    if os.name == "nt":
+        return
+
     flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
     fd = os.open(directory, flags)
     try:

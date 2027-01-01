@@ -4,8 +4,12 @@
 These tests use isolated temporary files and never touch the real ledgers.
 """
 
+import errno
 import importlib.util
 import os
+import subprocess
+import sys
+import time
 import tempfile
 import threading
 from pathlib import Path
@@ -379,6 +383,130 @@ def test_process_lock_serializes_and_releases():
         synthesis.ROOT = old_root
 
 
+
+
+def test_windows_process_lock_retries_on_contention():
+    if os.name != "nt":
+        return
+
+    old_root = synthesis.ROOT
+    try:
+        with tempfile.TemporaryDirectory(prefix="synthesis-lock-retry-") as temp:
+            synthesis.ROOT = Path(temp)
+
+            with (
+                patch.object(
+                    synthesis.msvcrt,
+                    "locking",
+                    side_effect=[
+                        OSError(errno.EACCES, "simulated lock contention"),
+                        OSError(errno.EACCES, "simulated lock contention"),
+                        None,
+                        None,
+                    ],
+                ) as lock_mock,
+                patch.object(synthesis.time, "sleep") as sleep_mock,
+            ):
+                with synthesis.synthesis_process_lock():
+                    pass
+
+            operations = [call.args[1] for call in lock_mock.call_args_list]
+            expected = [
+                synthesis.msvcrt.LK_NBLCK,
+                synthesis.msvcrt.LK_NBLCK,
+                synthesis.msvcrt.LK_NBLCK,
+                synthesis.msvcrt.LK_UNLCK,
+            ]
+
+            if operations != expected:
+                raise AssertionError(
+                    f"Unexpected lock operations: {operations!r}"
+                )
+            if sleep_mock.call_count != 2:
+                raise AssertionError(
+                    "Lock retry did not wait after each contention response"
+                )
+    finally:
+        synthesis.ROOT = old_root
+
+
+def test_process_lock_serializes_across_processes():
+    old_root = synthesis.ROOT
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="synthesis-process-lock-") as temp:
+            root = Path(temp)
+            started = root / "child-started"
+            acquired = root / "child-acquired"
+
+            child_code = """
+import importlib.util
+import sys
+from pathlib import Path
+
+script = Path(sys.argv[1])
+root = Path(sys.argv[2])
+started = Path(sys.argv[3])
+acquired = Path(sys.argv[4])
+
+spec = importlib.util.spec_from_file_location("synthesis_child", script)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.ROOT = root
+
+started.write_text("started", encoding="utf-8")
+
+with module.synthesis_process_lock():
+    acquired.write_text("acquired", encoding="utf-8")
+"""
+
+            synthesis.ROOT = root
+
+            with synthesis.synthesis_process_lock():
+                child = subprocess.Popen(
+                    [
+                        sys.executable,
+                        "-c",
+                        child_code,
+                        str(SCRIPT),
+                        str(root),
+                        str(started),
+                        str(acquired),
+                    ],
+                    cwd=REPO_ROOT,
+                )
+
+                deadline = time.monotonic() + 5
+                while not started.exists() and time.monotonic() < deadline:
+                    time.sleep(0.02)
+
+                if not started.exists():
+                    child.kill()
+                    child.wait()
+                    raise AssertionError("Child process did not start")
+
+                time.sleep(0.25)
+
+                if acquired.exists():
+                    child.kill()
+                    child.wait()
+                    raise AssertionError(
+                        "Child process entered while parent held the lock"
+                    )
+
+            try:
+                return_code = child.wait(timeout=12)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+                raise AssertionError("Child process did not acquire the released lock")
+
+            if return_code != 0 or not acquired.exists():
+                raise AssertionError("Child process failed to acquire the released lock")
+
+    finally:
+        synthesis.ROOT = old_root
+
 def main():
     test_second_publication_failure_preserves_recovery_evidence()
     test_recovery_restores_both_original_ledgers_after_partial_publish()
@@ -386,6 +514,8 @@ def main():
     test_malformed_journal_root_is_rejected_and_preserved()
     test_unresolved_transaction_blocks_another_write()
     test_process_lock_serializes_and_releases()
+    test_windows_process_lock_retries_on_contention()
+    test_process_lock_serializes_across_processes()
     print("SYNTHESIS PAIR TRANSACTION TESTS: PASS")
 
 

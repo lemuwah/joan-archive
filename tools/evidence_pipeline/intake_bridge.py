@@ -143,6 +143,7 @@ def intake_ai_evidence(
         literal_observation=literal_observation,
         actor=actor,
         platform=platform,
+        access_method=access_method,
         finding_id=finding_id,
         transcription=transcription,
         interpretation=interpretation,

@@ -51,6 +51,7 @@ class RecoveryFixture:
 
         for args in (
             ["init", "-q"],
+            ["config", "core.autocrlf", "false"],
             ["config", "user.name", "Recovery Test"],
             ["config", "user.email", "recovery-test@example.invalid"],
         ):

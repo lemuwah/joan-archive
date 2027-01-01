@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Quest Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "quest_id",
+    "event_type",
+    "lineage_role",
+    "parent_event_id",
+    "recorded_on",
+    "actor",
+    "description"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "pattern": "^QEV-[0-9]{6}$"
+    },
+    "quest_id": {
+      "type": "string",
+      "pattern": "^QUEST-[A-Z0-9-]{3,100}$"
+    },
+    "event_type": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{2,63}$"
+    },
+    "lineage_role": {
+      "type": "string",
+      "enum": ["ROOT_EVENT", "QUEST_EVENT"]
+    },
+    "parent_event_id": {
+      "type": ["string", "null"],
+      "pattern": "^QEV-[0-9]{6}$"
+    },
+    "recorded_on": {
+      "type": "string",
+      "format": "date"
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "anchor_references": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "limitations": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "details": {
+      "type": "object",
+      "description": "Event-specific information; interpretation and evidence authority remain in their respective systems."
+    }
+  }
+}

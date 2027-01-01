@@ -13,3 +13,6 @@ images/_pending_review/signatures_block_enh*.jpg
 # Python generated files
 __pycache__/
 *.py[cod]
+
+# Local Python virtual environment
+.venv/
