@@ -13,6 +13,8 @@ permissions:
 jobs:
   regression:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}
 
     steps:
       - name: Checkout repository
